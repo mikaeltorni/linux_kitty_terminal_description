@@ -1,6 +1,28 @@
-# Linux Kitty Terminal Description
+# Linux Kitty Terminal Description — Kitty tab title generator
 
-> Part of [installation_scripts](https://github.com/mikaeltorni/installation_scripts) — generates **Kitty** terminal titles by summarizing Codex/Claude prompts via **OpenRouter**. Tested on Ubuntu 24.04.4 LTS; the Python summarizer is OS-portable (Kitty runs on Linux/macOS/Windows; install paths untested off Ubuntu).
+[![Last commit](https://img.shields.io/github/last-commit/mikaeltorni/linux_kitty_terminal_description)](https://github.com/mikaeltorni/linux_kitty_terminal_description/commits/master)
+[![Commit activity](https://img.shields.io/github/commit-activity/m/mikaeltorni/linux_kitty_terminal_description)](https://github.com/mikaeltorni/linux_kitty_terminal_description/graphs/commit-activity)
+[![Issues](https://img.shields.io/github/issues/mikaeltorni/linux_kitty_terminal_description)](https://github.com/mikaeltorni/linux_kitty_terminal_description/issues)
+
+Linux Kitty Terminal Description is a Kitty tab title generator that summarizes Codex and Claude Code prompts and includes project and Git context.
+
+Use it when multiple Kitty tabs run coding agents and you want the title to reflect the current prompt, project, and Git branch. Without OpenRouter access, it can use the original prompt.
+
+[Installation guide](#install) · [MT Stack project guide](https://github.com/mikaeltorni/mt_stack#related-linux-setup-projects) · [FAQ](#frequently-asked-questions) · [MIT License](LICENSE.md)
+
+## Inspect the installer components
+
+On Ubuntu, list the installer components and their defaults before choosing what to install.
+
+```bash
+git clone https://github.com/mikaeltorni/linux_kitty_terminal_description.git
+cd linux_kitty_terminal_description
+bash install.sh --list-components
+```
+
+The catalog gives the component ID, label, and default state for each selection.
+
+![Terminal output from the installer query, showing component IDs, labels and default states.](docs/component-catalog.png)
 
 Standalone Kitty terminal title generation for Codex and Claude prompts. It
 summarizes a prompt with OpenRouter, includes project/Git context in the title,
@@ -8,7 +30,7 @@ and falls back to the raw prompt when the API key or network is unavailable.
 
 This repository is the **single source of truth** for OpenRouter prompt
 summarization across the desktop setup. The summarizer used to be duplicated
-inside [`agent_command_center`](https://github.com/mikaeltorni/agent_command_center);
+inside `agent_command_center`;
 it now lives here only, exposed through the `kitty-terminal-description` CLI and
 installed into the Claude Code and Codex agent hooks. When Agent Command Center
 is installed on the same machine, its installer copies `OPENROUTER_API_KEY` from
@@ -26,15 +48,14 @@ own and degrades to the raw prompt when the API key or network is unavailable.
   `.installer-support/`, with its license and verifiable source manifest.
   Framework discovery works offline without a private checkout or credentials.
 - **Consumer (Agent Command Center):** when
-  [`agent_command_center`](https://github.com/mikaeltorni/agent_command_center)
+  `agent_command_center`
   is installed on the same machine, *its* installer copies `OPENROUTER_API_KEY`
   into this tool's env file, and its tracker calls `kitty-terminal-description`
   for all prompt-title and finish-label summaries (this repo owns the summarizer;
   ACC no longer bundles its own). This repository does not require ACC to
   function — the Claude Code hook works on its own.
 
-See the full cross-repository map in
-[installation_scripts/DEPENDENCIES.md](https://github.com/mikaeltorni/installation_scripts/blob/master/DEPENDENCIES.md).
+See the [public MT Stack project guide](https://github.com/mikaeltorni/mt_stack#related-linux-setup-projects) for standalone installation options.
 
 ## Install
 
@@ -117,7 +138,7 @@ Do not use plain `pip install <package>` for dependency resolution.
 ## Component selection
 
 This repository's `install.sh` participates in the shared installer
-component menu (see the [`installation_scripts`](https://github.com/mikaeltorni/installation_scripts)
+component menu (see the `installation_scripts`
 master installer). Run standalone, it offers an interactive submenu on a
 terminal; the master installer drives it non-interactively.
 
@@ -170,6 +191,28 @@ installer), already-installed components show a green `✓`. Select one with
 uses a live check where deterministic and otherwise an install receipt under
 `${XDG_STATE_HOME:-~/.local/state}/isc/receipts/`; a component without a reversal
 step simply clears that receipt on uninstall.
+
+## Frequently asked questions
+
+### What does the Kitty tab title contain?
+
+It can show a short prompt summary with project and Git context. This makes tabs distinguishable when more than one coding agent is active.
+
+### What happens when OpenRouter is unavailable?
+
+The title generator can fall back to the original prompt. That includes cases where the machine has no usable OpenRouter key.
+
+### Can I use the Claude Code hook on its own?
+
+The Claude Code UserPromptSubmit hook and CLI work standalone. The Codex prompt-title hook uses the Agent Command Center tracker when that optional integration is installed.
+
+### Where is the OpenRouter API key stored?
+
+The interactive setup uses hidden input and writes a user-only environment file under `~/.config/linux-kitty-terminal-description/`. The CLI also supports an environment-provided key.
+
+### Can I generate a conventional commit subject?
+
+The `kitty-terminal-description` CLI includes a separate commit-subject command. The usage section documents its arguments and validation behavior.
 
 ## Disclaimer
 
