@@ -1,5 +1,7 @@
 # Linux Kitty Terminal Description — Kitty tab title generator
 
+This repository is part of [Mt_stack](https://github.com/mikaeltorni/mt_stack), a collection of independent Linux setup projects.
+
 [![Last commit](https://img.shields.io/github/last-commit/mikaeltorni/linux_kitty_terminal_description)](https://github.com/mikaeltorni/linux_kitty_terminal_description/commits/master)
 [![Commit activity](https://img.shields.io/github/commit-activity/m/mikaeltorni/linux_kitty_terminal_description)](https://github.com/mikaeltorni/linux_kitty_terminal_description/graphs/commit-activity)
 [![Issues](https://img.shields.io/github/issues/mikaeltorni/linux_kitty_terminal_description)](https://github.com/mikaeltorni/linux_kitty_terminal_description/issues)
