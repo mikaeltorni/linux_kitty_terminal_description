@@ -2,6 +2,8 @@
 
 This repository is part of [Mt_stack](https://github.com/mikaeltorni/mt_stack), a collection of independent Linux setup projects.
 
+The Claude Code hook needs Claude Code. Mt_stack reuses the installed CLI or installs it through [Linux CLI Setup](https://github.com/mikaeltorni/linux_codex_claude_code_setup). Its workstation profile supplies Kitty for the remote-control component when needed. Codex prompt titles use the optional Agent Command Center tracker. [Linux Installations Setup](https://github.com/mikaeltorni/linux_installations_setup)
+
 [![Last commit](https://img.shields.io/github/last-commit/mikaeltorni/linux_kitty_terminal_description)](https://github.com/mikaeltorni/linux_kitty_terminal_description/commits/master)
 [![Commit activity](https://img.shields.io/github/commit-activity/m/mikaeltorni/linux_kitty_terminal_description)](https://github.com/mikaeltorni/linux_kitty_terminal_description/graphs/commit-activity)
 [![Issues](https://img.shields.io/github/issues/mikaeltorni/linux_kitty_terminal_description)](https://github.com/mikaeltorni/linux_kitty_terminal_description/issues)
