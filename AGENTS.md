@@ -12,9 +12,9 @@ unavailable, by falling back to the raw prompt.
 This repository is the **single source of truth** for OpenRouter prompt
 summarization and validated Qwen conventional-commit subject generation across
 the desktop setup, exposed through the `kitty-terminal-description` CLI. The
-summarizer used to be duplicated inside `agent_command_center`; it lives here
+summarizer used to be duplicated inside `linux_agent_command_center`; it lives here
 only. Do not re-add a second OpenRouter text client to Agent Command Center,
-Phrase Automation, or another consumer — they shell out to this CLI and reuse
+Linux Keyboard Workflows, or another consumer — they shell out to this CLI and reuse
 its `OPENROUTER_API_KEY` lookup. When you change prompt/commit generation,
 model choice, or title/context formatting, make the change here.
 
