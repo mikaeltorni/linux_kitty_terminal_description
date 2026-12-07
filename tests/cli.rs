@@ -128,3 +128,88 @@ esac
     fs::remove_dir_all(dir).unwrap();
     eprintln!("None");
 }
+
+/// The OpenRouter key must never appear in curl's argv (/proc/<pid>/cmdline is
+/// world-readable); curl gets a mode-0600 config file via --config instead.
+/// Parameters: none. Returns: None.
+#[test]
+fn curl_argv_never_contains_the_api_key() {
+    eprintln!("parameters=none");
+    let dir = std::env::temp_dir().join(format!("kitty-curl-argv-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let curl = dir.join("curl");
+    let record = dir.join("record.txt");
+    fs::write(&curl, format!(r#"#!/bin/sh
+printf '%s\n' "$@" >> {record}
+config=""
+prev=""
+for arg in "$@"; do
+  if [ "$prev" = "--config" ]; then config="$arg"; fi
+  prev="$arg"
+done
+if [ -n "$config" ]; then
+  printf 'config=%s mode=%s\n' "$config" "$(stat -c %a "$config" 2>/dev/null)" >> {record}
+  cat "$config" >> {record}
+fi
+printf '%s\n200' '{{"choices":[{{"message":{{"content":"Keyless argv label"}}}}]}}'
+"#, record = record.display())).unwrap();
+    fs::set_permissions(&curl, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut paths = vec![dir.clone()];
+    paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
+    let mut command = Command::new(bin());
+    isolated(&mut command);
+    let output = command
+        .env("PATH", std::env::join_paths(&paths).unwrap())
+        .env("OPENROUTER_API_KEY", "sk-test-secret-key-123")
+        .args(["describe", "--json", "--prompt", "rotate the vault keys", "--project-path", "/work/demo"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output);
+    let record = fs::read_to_string(&record).unwrap();
+    // The argv lines (everything recorded before the config= marker) must not
+    // contain the key; only the config file body may.
+    assert!(!record.lines().take_while(|l| !l.starts_with("config=")).any(|l| l.contains("sk-test-secret-key-123")), "api key leaked into curl argv:\n{record}");
+    assert!(record.contains("--config"), "curl must receive a config file:\n{record}");
+    assert!(record.contains("Authorization: Bearer sk-test-secret-key-123"), "config file must carry the header:\n{record}");
+    assert!(record.contains("mode=600"), "config file must be mode 0600:\n{record}");
+    let config_paths: Vec<&str> = record.lines().filter_map(|l| l.strip_prefix("config=")).map(|l| l.split_whitespace().next().unwrap_or("")).collect();
+    assert!(!config_paths.is_empty());
+    for path in config_paths {
+        assert!(!PathBuf::from(path).exists(), "config file must be removed after the request: {path}");
+    }
+    fs::remove_dir_all(&dir).unwrap();
+    eprintln!("None");
+}
+
+/// Full prompts must not be logged; only their lengths may appear on stderr.
+/// Parameters: none. Returns: None.
+#[test]
+fn stderr_logs_prompt_lengths_not_full_prompts() {
+    eprintln!("parameters=none");
+    let dir = std::env::temp_dir().join(format!("kitty-stderr-prompt-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let curl = dir.join("curl");
+    fs::write(&curl, "#!/bin/sh\nprintf '%s\\n200' '{\"choices\":[{\"message\":{\"content\":\"Logged length only\"}}]}'\n").unwrap();
+    fs::set_permissions(&curl, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut paths = vec![dir.clone()];
+    paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
+    let marker = "super-private-prompt-marker-9f3d";
+    let prompt = format!("please handle {marker} carefully");
+    let mut command = Command::new(bin());
+    isolated(&mut command);
+    let output = command
+        .env("PATH", std::env::join_paths(&paths).unwrap())
+        .env("OPENROUTER_API_KEY", "sk-test-secret-key-123")
+        .args(["describe", "--json", "--prompt", &prompt, "--project-path", "/work/demo"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!stderr.contains(marker), "full prompt leaked to stderr:\n{stderr}");
+    assert!(stderr.contains("prompt_len="), "expected a length-only log line:\n{stderr}");
+    assert!(stderr.contains("user_prompt_len="), "expected a length-only log line:\n{stderr}");
+    fs::remove_dir_all(&dir).unwrap();
+    eprintln!("None");
+}
