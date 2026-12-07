@@ -34,11 +34,11 @@ and falls back to the raw prompt when the API key or network is unavailable.
 
 This repository is the **single source of truth** for OpenRouter prompt
 summarization across the desktop setup. The summarizer used to be duplicated
-inside `agent_command_center`;
+inside `linux_agent_command_center`;
 it now lives here only, exposed through the `kitty-terminal-description` CLI and
 installed into the Claude Code and Codex agent hooks. When Agent Command Center
 is installed on the same machine, its installer copies `OPENROUTER_API_KEY` from
-`agent_command_center/.env` into this tool's local env file, and its tracker
+`linux_agent_command_center/.env` into this tool's local env file, and its tracker
 shells out to `kitty-terminal-description` for every prompt-title and
 finish-announcement summary (degrading to the raw-prompt title when the command
 is absent — it keeps no summarizer of its own).
@@ -52,7 +52,7 @@ own and degrades to the raw prompt when the API key or network is unavailable.
   `.installer-support/`, with its license and verifiable source manifest.
   Framework discovery works offline without a private checkout or credentials.
 - **Consumer (Agent Command Center):** when
-  `agent_command_center`
+  `linux_agent_command_center`
   is installed on the same machine, *its* installer copies `OPENROUTER_API_KEY`
   into this tool's env file, and its tracker calls `kitty-terminal-description`
   for all prompt-title and finish-label summaries (this repo owns the summarizer;
@@ -113,7 +113,7 @@ subject. Missing credentials, provider errors, empty diffs, and invalid model
 output return a non-zero status and print no commit subject.
 
 `generate-json` is the machine-readable generic generation boundary used by
-Phrase Automation project prompts. It accepts one JSON request on stdin and
+Linux Keyboard Workflows project prompts. It accepts one JSON request on stdin and
 prints `{status,text,detail}` JSON on stdout. It does not truncate the supplied
 prompts; its default output ceiling is 65,536 tokens, temperature is zero, and
 `OPENROUTER_GENERATE_TIMEOUT` controls its long-request timeout (600 seconds by
