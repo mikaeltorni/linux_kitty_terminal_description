@@ -4,8 +4,11 @@ use crate::label::clean_label;
 use crate::title::{clean_title_prompt, prompt_title};
 use std::env;
 use std::fs;
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const DEFAULT_SUMMARY_MODEL: &str = "google/gemini-2.5-flash-lite";
 const TITLE_FALLBACK_MODEL: &str = "openai/gpt-4.1-nano";
@@ -86,7 +89,8 @@ pub fn commit_subject(diff: &str, project_path: &str) -> Generated {
 /// Parameters: system_prompt - instructions; user_prompt - input text; max_tokens - output limit.
 /// Returns: model content or failure.
 pub fn generate_text(system_prompt: &str, user_prompt: &str, max_tokens: i64) -> Generated {
-    eprintln!("system_prompt={system_prompt} user_prompt={user_prompt} max_tokens={max_tokens}");
+    // Log prompt lengths only: full prompts may contain private text.
+    eprintln!("system_prompt_len={} user_prompt_len={} max_tokens={max_tokens}", system_prompt.len(), user_prompt.len());
     let system = system_prompt.trim();
     let user = user_prompt.trim();
     if system.is_empty() || user.is_empty() {
@@ -119,7 +123,7 @@ fn summary_model() -> String {
 /// Parameters: prompt - normalized task text.
 /// Returns: the generated label or provider failure.
 fn request_summary(prompt: &str) -> Generated {
-    eprintln!("prompt={prompt}");
+    eprintln!("prompt_len={}", prompt.len());
     let model = summary_model();
     let models = if model == DEFAULT_SUMMARY_MODEL {
         vec![model.as_str(), TITLE_FALLBACK_MODEL]
@@ -137,11 +141,38 @@ fn request_summary(prompt: &str) -> Generated {
     result
 }
 
+/// Write one curl config file carrying a header line to a fresh mode-0600 file.
+/// Parameters: header - the complete header line, e.g. "Authorization: Bearer ...".
+/// Returns: the config file path, or None when no file could be created.
+fn write_curl_config(header: &str) -> Option<PathBuf> {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let escaped = header.replace('\\', "\\\\").replace('"', "\\\"");
+    let content = format!("header = \"{escaped}\"\n");
+    for _ in 0..64 {
+        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let path = env::temp_dir().join(format!("kitty-openrouter-curl-{}-{id}.conf", std::process::id()));
+        // create_new + mode 0600: the secret file never exists group/other-readable.
+        let opened = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path);
+        match opened {
+            Ok(mut file) => {
+                if file.write_all(content.as_bytes()).is_err() {
+                    let _ = fs::remove_file(&path);
+                    continue;
+                }
+                return Some(path);
+            }
+            Err(_) => continue,
+        }
+    }
+    None
+}
+
 /// Submit a chat request using the supplied routing order.
 /// Parameters: system_prompt - model instructions; user_prompt - input text; models - nonempty ordered model IDs; max_tokens - output limit; temperature - sampling temperature.
 /// Returns: response content or a structured failure.
 fn request_chat(system_prompt: &str, user_prompt: &str, models: &[&str], max_tokens: i64, temperature: f64) -> Generated {
-    eprintln!("system_prompt={system_prompt} user_prompt={user_prompt} models={models:?} max_tokens={max_tokens} temperature={temperature}");
+    // Log prompt lengths only: full prompts may contain private text.
+    eprintln!("system_prompt_len={} user_prompt_len={} models={models:?} max_tokens={max_tokens} temperature={temperature}", system_prompt.len(), user_prompt.len());
     let key = api_key();
     if key.is_empty() {
         let result = Generated { status: "no_key".into(), label: String::new(), detail: "no OPENROUTER_API_KEY".into() };
@@ -163,9 +194,19 @@ fn request_chat(system_prompt: &str, user_prompt: &str, models: &[&str], max_tok
         body["models"] = serde_json::json!(models);
     }
     let body = body.to_string();
+    // The API key must never appear in curl's argv: /proc/<pid>/cmdline is
+    // world-readable. Hand curl a fresh mode-0600 config file via --config and
+    // remove it as soon as the request finishes.
+    let Some(config_path) = write_curl_config(&format!("Authorization: Bearer {key}")) else {
+        let result = Generated { status: "error".into(), label: String::new(), detail: "could not create curl config file".into() };
+        eprintln!("{result:?}");
+        return result;
+    };
     let mut child = Command::new("curl");
-    child.args(["-sS", "-m", "8", "-X", "POST", "https://openrouter.ai/api/v1/chat/completions", "-H", &format!("Authorization: Bearer {key}"), "-H", "Content-Type: application/json", "-H", "HTTP-Referer: https://github.com/mikaeltorni/linux_kitty_terminal_description", "-H", "X-Title: Linux Kitty Terminal Description", "--data-binary", &body, "-w", "\n%{http_code}"]);
-    let Ok(output) = child.output() else {
+    child.args(["-sS", "-m", "8", "-X", "POST", "https://openrouter.ai/api/v1/chat/completions", "--config", config_path.to_str().unwrap_or_default(), "-H", "Content-Type: application/json", "-H", "HTTP-Referer: https://github.com/mikaeltorni/linux_kitty_terminal_description", "-H", "X-Title: Linux Kitty Terminal Description", "--data-binary", &body, "-w", "\n%{http_code}"]);
+    let output = child.output();
+    let _ = fs::remove_file(&config_path);
+    let Ok(output) = output else {
         let result = Generated { status: "error".into(), label: String::new(), detail: "request failed: curl".into() };
         eprintln!("{result:?}");
         return result;
