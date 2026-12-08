@@ -16,6 +16,7 @@ Components:
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -35,6 +36,40 @@ def _env_key(line: str) -> str:
     if key.startswith("export "):
         key = key[len("export ") :].strip()
     return key
+
+
+def _write_private(target_env: Path, text: str) -> None:
+    """Write the env file so the secret never exists group/other-readable.
+
+    A fresh file is created atomically with O_CREAT|O_EXCL and mode 0600 (no
+    0644 window between create and chmod; the umask cannot widen 0600). An
+    existing file is replaced by renaming a fresh mode-0600 temp file over it,
+    which is atomic and keeps the 0600 mode. The contents are never logged.
+
+    Parameters: target_env - env file path; text - complete file contents.
+    Returns: None.
+    """
+    print(f"target_env={target_env}")
+    target_env.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(target_env, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        fd = -1
+    if fd >= 0:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        print("created fresh mode-0600 env file")
+        return
+    temp = target_env.parent / f".{target_env.name}.tmp-{os.getpid()}"
+    try:
+        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(temp, target_env)
+    finally:
+        if temp.exists():
+            temp.unlink()
+    print("replaced env file via mode-0600 temp rename")
 
 
 @log_call(logger)
@@ -67,9 +102,7 @@ def copy_openrouter_key(source_env: Path, target_env: Path) -> bool:
             if _env_key(raw.strip()) != "OPENROUTER_API_KEY":
                 lines.append(raw)
     lines.append(key_line)
-    target_env.parent.mkdir(parents=True, exist_ok=True)
-    target_env.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
-    target_env.chmod(0o600)
+    _write_private(target_env, "\n".join(lines).rstrip() + "\n")
     logger.info("Copied OPENROUTER_API_KEY into %s", target_env)
     return True
 
@@ -92,9 +125,7 @@ def write_openrouter_key(target_env: Path, key: str) -> bool:
             if _env_key(raw.strip()) != "OPENROUTER_API_KEY"
         ]
     lines.append(f"OPENROUTER_API_KEY={key}")
-    target_env.parent.mkdir(parents=True, exist_ok=True)
-    target_env.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
-    target_env.chmod(0o600)
+    _write_private(target_env, "\n".join(lines).rstrip() + "\n")
     logger.info("Stored directly entered OPENROUTER_API_KEY in %s", target_env)
     return True
 

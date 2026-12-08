@@ -92,8 +92,10 @@ install_env_file() {
   fi
 
   if [ ! -f "$target_env" ]; then
-    run_as_target touch "$target_env"
-    run_as_target chmod 0600 "$target_env"
+    # Create the empty placeholder with mode 0600 in one atomic step; a
+    # touch-then-chmod pair would leave a 0644 window on a name that later
+    # holds the API key.
+    run_as_target install -m 0600 /dev/null "$target_env"
     msg "Created empty env file at $target_env"
   else
     msg "OpenRouter env file already exists at $target_env; leaving it unchanged"
