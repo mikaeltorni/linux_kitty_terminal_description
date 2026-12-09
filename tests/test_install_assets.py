@@ -71,19 +71,56 @@ def test_installer_reports_idempotent_component_actions():
     assert "Kitty remote control already enabled" in source
 
 
-def test_core_cli_is_installed_unconditionally_by_main():
-    """The CLI core must install independently of the component selection.
+def test_core_cli_uses_the_validated_runtime_hook():
+    """Keep the CLI core behind the shared runtime's request validation.
 
-    ISC_PREFLIGHT alone is not enough: the shared runtime only fires the
-    preflight in front of the *first selected* component, so a blank selection
-    would skip it. main() therefore calls ensure_core_cli itself.
+    Parameters: none.
+    Returns: None.
     """
+    print("parameters=none")
     source = (ROOT / "scripts" / "install_standalone.sh").read_text(encoding="utf-8")
 
     assert "ensure_core_cli()" in source
-    main_body = source.split("\nmain() {", 1)[1].split("\n}", 1)[0]
-    assert "ensure_core_cli" in main_body
-    assert main_body.index("ensure_core_cli") < main_body.index("component_main")
+    assert 'ISC_CORE="ensure_core_cli"' in source
+    print(None)
+
+
+def test_cli_queries_and_rejections_preserve_the_target_home(tmp_path):
+    """Run metadata queries and invalid selections before any core deployment.
+
+    Parameters: tmp_path - isolated directory for each target home.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    cases = (
+        (("--list-configurable-components",), 0),
+        (("--list-select-configure-components",), 0),
+        (("--list-component-config-values",), 0),
+        (("--select", "fixture_unknown_component"), 2),
+        (("--select", "codex_hook,codex_hook"), 2),
+        (("--select",), 2),
+        (("--reconfigure", "fixture_unknown_component"), 2),
+    )
+    for index, (arguments, expected) in enumerate(cases):
+        home = tmp_path / str(index)
+        home.mkdir()
+        env = {
+            **os.environ,
+            "PATH": "/usr/bin:/bin",
+            "TARGET_HOME": str(home),
+            "XDG_STATE_HOME": str(home / "state"),
+        }
+        result = subprocess.run(
+            ["bash", str(ROOT / "install.sh"), *arguments],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == expected, (arguments, result.stderr)
+        assert not list(home.iterdir()), (arguments, sorted(home.rglob("*")))
+    print(None)
 
 
 def test_blank_selection_still_installs_the_core_cli(tmp_path):
