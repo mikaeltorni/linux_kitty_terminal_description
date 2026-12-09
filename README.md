@@ -255,10 +255,10 @@ Advanced discovery is available through `--list-configurable-components`,
 `--configure-component ID` opens an available nested screen. Atomic owners
 return empty advanced listings and reject unavailable nested configuration.
 
-Explicit `--select ""` selects no optional components; a defined mandatory core
-or installation preflight still runs. `--uninstall ""` is a no-op. Unknown or
-duplicate IDs, missing operands and conflicting modes reject before component
-installation/removal. Help, discovery, detection and export perform no installation.
+Explicit `--select ""` installs the core CLI and skips every optional component.
+`--uninstall ""` is a no-op. The installer validates IDs, operands, and modes
+before deploying the core or applying component changes. Help, discovery,
+detection, and export leave the target home unchanged.
 Cancelling the component menu performs no install/removal. Configuration screens
 may save their own settings when explicitly accepted.
 
