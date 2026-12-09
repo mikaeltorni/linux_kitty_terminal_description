@@ -5,7 +5,7 @@
 #   - run_as_target(): Run user-level install commands for the target user.
 #   - install_env_file(): Copy repository .env credentials to user config.
 #   - configure_claude_hook(): Add a Claude UserPromptSubmit hook.
-#   - main(): Install the CLI and connect detected Codex/Claude installations.
+#   - ensure_core_cli(): Install the CLI after the runtime validates the request.
 
 set -euo pipefail
 
@@ -306,27 +306,7 @@ isc_load_helpers
 isc_activate_components
 source "$SCRIPT_DIR/installer/components.sh"
 
-# Re-assert the core CLI in front of the first selected component. The shared
-# runtime invokes ISC_PREFLIGHT once, just before that component; main() has
-# already installed the core, so this is a guarded no-op that only matters for
-# callers that drive component_main directly.
-ISC_PREFLIGHT="ensure_core_cli"
-
-# main - run the full install, delegating component selection/execution to the
-# shared component_main runtime. The core CLI is installed first and
-# unconditionally, so a blank selection ("--select ''") still yields a working
-# program. Args: forwarded component flags ("$@").
-main() {
-  msg "Installing Linux Kitty Terminal Description for $TARGET_USER"
-  ensure_core_cli
-  component_main "$@"
-  msg "Linux Kitty Terminal Description installed. Ensure ~/.local/bin is on PATH."
-}
-
-# Listing/help must print only their own output (the master installer parses
-# --list-components); bypass the surrounding messages for those.
-case "${1:-}" in
-  --list-components|--export-selection|--detect|--help|-h|--uninstall|--uninstall=*) component_main "$@"; exit $? ;;
-esac
-
-main "$@"
+# The runtime installs the CLI after validating install or reconfigure
+# selections, including a valid empty selection.
+ISC_CORE="ensure_core_cli"
+component_main "$@"
