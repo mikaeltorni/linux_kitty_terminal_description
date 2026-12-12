@@ -11,7 +11,8 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const DEFAULT_SUMMARY_MODEL: &str = "google/gemini-2.5-flash-lite";
-const TITLE_FALLBACK_MODEL: &str = "openai/gpt-4.1-nano";
+const TITLE_MODEL: &str = "qwen/qwen4-35b-a3b";
+const TITLE_FALLBACK_MODEL: &str = "qwen/qwen3.7-flash";
 
 pub struct Described {
     pub status: String,
@@ -124,11 +125,12 @@ fn summary_model() -> String {
 /// Returns: the generated label or provider failure.
 fn request_summary(prompt: &str) -> Generated {
     eprintln!("prompt_len={}", prompt.len());
-    let model = summary_model();
-    let models = if model == DEFAULT_SUMMARY_MODEL {
-        vec![model.as_str(), TITLE_FALLBACK_MODEL]
+    let model = env::var("OPENROUTER_SUMMARY_MODEL").unwrap_or_default();
+    let model = model.trim();
+    let models = if model.is_empty() {
+        vec![TITLE_MODEL, TITLE_FALLBACK_MODEL]
     } else {
-        vec![model.as_str()]
+        vec![model]
     };
     let result = request_chat(
         "You compress a software task description into a short feature label of two to five words. Output only the label in plain words. No punctuation, no quotes, no trailing period.",

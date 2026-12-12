@@ -368,10 +368,10 @@ def test_describe_json_routes_around_the_logged_primary_model_throttle(monkeypat
         print(f"req={req} timeout={timeout}", file=summ.sys.stderr)
         payload = json.loads(req.data)
         assert payload["messages"][-1]["content"] == prompt
-        if payload.get("models") != ["google/gemini-2.5-flash-lite", "openai/gpt-4.1-nano"]:
-            raise _http_error(429, "google/gemini-2.5-flash-lite is temporarily rate-limited upstream.")
+        if payload.get("models") != ["qwen/qwen4-35b-a3b", "qwen/qwen3.7-flash"]:
+            raise _http_error(429, "qwen/qwen4-35b-a3b is temporarily rate-limited upstream.")
         result = _fake_urlopen_returning(
-            {"model": "openai/gpt-4.1-nano", "choices": [{"message": {"content": "Logo background placement"}}]}
+            {"model": "qwen/qwen3.7-flash", "choices": [{"message": {"content": "Logo background placement"}}]}
         )(req, timeout=timeout)
         print(result, file=summ.sys.stderr)
         return result

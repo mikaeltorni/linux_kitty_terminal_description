@@ -81,11 +81,11 @@ case "$2" in
     *'"model":"openai/gpt-4.1-nano"'*)
         printf '%s\n200' '{"choices":[{"message":{"content":"Pinned title model"}}]}'
         ;;
-    *'lets add the logo to each of the bars'*'"models":["google/gemini-2.5-flash-lite","openai/gpt-4.1-nano"]'*)
-        printf '%s\n200' '{"model":"openai/gpt-4.1-nano","choices":[{"message":{"content":"Logo background placement"}}]}'
+    *'lets add the logo to each of the bars'*'"models":["qwen/qwen4-35b-a3b","qwen/qwen3.7-flash"]'*)
+        printf '%s\n200' '{"model":"qwen/qwen3.7-flash","choices":[{"message":{"content":"Logo background placement"}}]}'
         ;;
     *)
-        printf '%s\n429' '{"error":{"message":"Provider returned error","code":429,"metadata":{"raw":"google/gemini-2.5-flash-lite is temporarily rate-limited upstream."}}}'
+        printf '%s\n429' '{"error":{"message":"Provider returned error","code":429,"metadata":{"raw":"qwen/qwen4-35b-a3b is temporarily rate-limited upstream."}}}'
         ;;
 esac
 "#).unwrap();
