@@ -14,31 +14,62 @@ const DEFAULT_SUMMARY_MODEL: &str = "google/gemini-2.5-flash-lite";
 const TITLE_MODEL: &str = "qwen/qwen4-35b-a3b";
 const TITLE_FALLBACK_MODEL: &str = "qwen/qwen3.7-flash";
 
+#[derive(Debug)]
 pub struct Described {
     pub status: String,
     pub label: String,
     pub title: String,
+    pub category: String,
     pub detail: String,
 }
 
+/// Split a model response, retaining legacy labels without a category.
+/// Parameters: text - model output.
+/// Returns: known category or empty string, and cleaned title.
+fn parse_task(text: &str) -> (String, String) {
+    eprintln!("text={text:?}");
+    let (kind, title) = text.split_once('|').unwrap_or(("", text));
+    let category = match kind.trim() {
+        "bugfix" | "feature" | "docs" | "config" | "query" | "refactor" | "test" | "other" => kind.trim(),
+        _ => "",
+    };
+    let result = (category.to_string(), clean_label(title, 8, 64));
+    eprintln!("{result:?}");
+    result
+}
+
+/// Build title metadata with raw fallback.
+/// Parameters: prompt - user task; project_path - project for title context.
+/// Returns: title, label and generation status.
 pub fn describe_prompt(prompt: &str, project_path: &str) -> Described {
+    eprintln!("prompt_len={} project_path={project_path}", prompt.len());
     let task = clean_title_prompt(prompt);
     let fallback = prompt_title(prompt, project_path);
     if task.is_empty() {
-        return Described { status: "skipped".into(), label: String::new(), title: fallback, detail: "empty prompt".into() };
+        let result = Described { category: String::new(), status: "skipped".into(), label: String::new(), title: fallback, detail: "empty prompt".into() };
+        eprintln!("status={} label={:?}", result.status, result.label);
+        return result;
     }
     if api_key().is_empty() {
-        return Described { status: "no_key".into(), label: String::new(), title: fallback, detail: "no OPENROUTER_API_KEY".into() };
+        let result = Described { category: String::new(), status: "no_key".into(), label: String::new(), title: fallback, detail: "no OPENROUTER_API_KEY".into() };
+        eprintln!("status={} label={:?}", result.status, result.label);
+        return result;
     }
     let generated = request_summary(&task);
     if generated.status == "ok" {
-        let label = clean_label(&generated.label, 8, 64);
+        let (category, label) = parse_task(&generated.label);
         if label.is_empty() {
-            return Described { status: "error".into(), label: String::new(), title: fallback, detail: "empty label".into() };
+            let result = Described { category: String::new(), status: "error".into(), label: String::new(), title: fallback, detail: "empty label".into() };
+            eprintln!("status={} label={:?}", result.status, result.label);
+            return result;
         }
-        return Described { status: "ok".into(), title: prompt_title(&label, project_path), label, detail: generated.detail };
+        let result = Described { category, status: "ok".into(), title: prompt_title(&label, project_path), label, detail: generated.detail };
+        eprintln!("status={} label={:?}", result.status, result.label);
+        return result;
     }
-    Described { status: generated.status, label: String::new(), title: fallback, detail: generated.detail }
+    let result = Described { category: String::new(), status: generated.status, label: String::new(), title: fallback, detail: generated.detail };
+    eprintln!("status={} label={:?}", result.status, result.label);
+    result
 }
 
 #[derive(Debug)]
@@ -133,7 +164,7 @@ fn request_summary(prompt: &str) -> Generated {
         vec![model]
     };
     let result = request_chat(
-        "You compress a software task description into a short feature label of two to five words. Output only the label in plain words. No punctuation, no quotes, no trailing period.",
+        include_str!("../scripts/title_prompt.txt").trim(),
         prompt,
         &models,
         40,
@@ -314,6 +345,12 @@ pub fn py_json(value: &str) -> String {
     out
 }
 
+/// Serialize a description for machine consumers.
+/// Parameters: item - completed description.
+/// Returns: JSON object text.
 pub fn describe_json(item: &Described) -> String {
-    format!("{{\"detail\": {}, \"label\": {}, \"status\": {}, \"title\": {}}}", py_json(&item.detail), py_json(&item.label), py_json(&item.status), py_json(&item.title))
+    eprintln!("item_status={}", item.status);
+    let result = format!("{{\"category\": {}, \"detail\": {}, \"label\": {}, \"status\": {}, \"title\": {}}}", py_json(&item.category), py_json(&item.detail), py_json(&item.label), py_json(&item.status), py_json(&item.title));
+    eprintln!("json_len={}", result.len());
+    result
 }

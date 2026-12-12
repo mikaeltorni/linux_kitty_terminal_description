@@ -46,11 +46,7 @@ FEATURE_LABEL_TTL_SECONDS = 2 * 60 * 60
 OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 HTTP_REFERER = "https://github.com/mikaeltorni/linux_kitty_terminal_description"
 X_TITLE = "Linux Kitty Terminal Description"
-SYSTEM_PROMPT = (
-    "You compress a software task description into a short feature label of "
-    "two to five words. Output only the label in plain words. No punctuation, "
-    "no quotes, no trailing period."
-)
+SYSTEM_PROMPT = Path(__file__).with_name("title_prompt.txt").read_text().strip()
 COMMIT_SYSTEM_PROMPT = (
     "You write one Conventional Commits subject for the supplied Git diff. "
     "Output exactly one line using type(scope): imperative summary. Allowed "
@@ -91,6 +87,7 @@ class SummaryResult(NamedTuple):
     status: str
     label: str = ""
     detail: str = ""
+    category: str = ""
 
 
 logger = get_logger("kitty_terminal_description", "events.log")
@@ -496,6 +493,21 @@ def generate_text(
     )
 
 
+def parse_task(text: str) -> tuple[str, str]:
+    """Split a model response while retaining legacy plain labels.
+    Parameters: text - model output or cached response.
+    Returns: known category or empty string, and cleaned label.
+    """
+    print(f"text={text}", file=sys.stderr)
+    kind, separator, label = text.partition("|")
+    category = kind.strip() if separator and kind.strip() in {
+        "feature", "bugfix", "docs", "config", "query", "test", "refactor", "other"
+    } else ""
+    result = category, clean_label(label if separator else text)
+    print(result, file=sys.stderr)
+    return result
+
+
 def summarize_prompt(prompt: str, *, model: str | None = None, key: str | None = None) -> SummaryResult:
     """Compress a prompt into a short OpenRouter feature label.
 
@@ -518,7 +530,8 @@ def summarize_prompt(prompt: str, *, model: str | None = None, key: str | None =
     cached_label = read_cached_label(resolved_model, cleaned_prompt)
     if cached_label:
         logger.info("summarize_prompt cache hit model=%s", resolved_model)
-        result = SummaryResult(STATUS_OK, cached_label, "cache")
+        category, label = parse_task(cached_label)
+        result = SummaryResult(STATUS_OK, label, "cache", category)
         print(result, file=sys.stderr)
         return result
     generated = _request_openrouter_content(
@@ -535,15 +548,15 @@ def summarize_prompt(prompt: str, *, model: str | None = None, key: str | None =
     if generated.status != STATUS_OK:
         print(generated, file=sys.stderr)
         return generated
-    label = clean_label(generated.label)
+    category, label = parse_task(generated.label)
     if not label:
         logger.warning("summarize_prompt produced empty label model=%s", resolved_model)
         result = SummaryResult(STATUS_ERROR, "", "empty label")
         print(result, file=sys.stderr)
         return result
-    write_cached_label(resolved_model, cleaned_prompt, label)
+    write_cached_label(resolved_model, cleaned_prompt, f"{category}|{label}")
     logger.info("summarize_prompt ok model=%s", resolved_model)
-    result = SummaryResult(STATUS_OK, label, "")
+    result = SummaryResult(STATUS_OK, label, "", category)
     print(result, file=sys.stderr)
     return result
 
@@ -817,28 +830,32 @@ def describe_prompt(prompt: str, project_path: str = "") -> dict[str, str]:
     completion messages and woven into a contextual title. On any non-OK
     status it falls back to a raw prompt title and logs the reason.
 
-    Args:
-        prompt (str): Free-form prompt text.
-        project_path (str): Project path used for context and label caching.
-
-    Returns:
-        dict[str, str]: Keys ``status``, ``label``, ``title``, and ``detail``.
+    Parameters: prompt - user task; project_path - context for title and caching.
+    Returns: category, status, label, title and detail fields.
     """
+    print(f"prompt_len={len(prompt or str())} project_path={project_path}", file=sys.stderr)
     task = normalize_task_description(prompt)
     fallback = prompt_title_with_git_context(prompt, project_path)
     if not task:
-        return {"status": STATUS_SKIPPED, "label": "", "title": fallback, "detail": "empty prompt"}
+        response = {"category": "", "status": STATUS_SKIPPED, "label": "", "title": fallback, "detail": "empty prompt"}
+        print(response["status"], response["label"], file=sys.stderr)
+        return response
     result = summarize_prompt(task)
     if result.status == STATUS_OK and result.label:
         store_project_feature_label(project_path, result.label)
-        return {
+        response = {
+            "category": result.category,
             "status": result.status,
             "label": result.label,
             "title": prompt_title_with_git_context(result.label, project_path),
             "detail": result.detail,
         }
+        print(response["status"], response["label"], file=sys.stderr)
+        return response
     logger.info("describe_prompt fallback status=%s detail=%s", result.status, result.detail)
-    return {"status": result.status, "label": "", "title": fallback, "detail": result.detail}
+    response = {"category": "", "status": result.status, "label": "", "title": fallback, "detail": result.detail}
+    print(response["status"], response["label"], file=sys.stderr)
+    return response
 
 
 def completion_message(project_name: str, project_path: str = "") -> str:

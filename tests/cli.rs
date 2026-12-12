@@ -19,8 +19,12 @@ fn isolated(command: &mut Command) {
     command.env_remove("CODEX_AGENT_PROJECT_PATH");
 }
 
+/// Verify offline title and metadata.
+/// Parameters: none.
+/// Returns: None.
 #[test]
 fn describe_without_key_matches_raw_title_twice() {
+    eprintln!("parameters=none");
     let mut runs = Vec::new();
     for _ in 0..2 {
         let mut command = Command::new(bin());
@@ -38,8 +42,9 @@ fn describe_without_key_matches_raw_title_twice() {
     let output = command.output().unwrap();
     assert_eq!(
         String::from_utf8_lossy(&output.stdout).trim(),
-        "{\"detail\": \"no OPENROUTER_API_KEY\", \"label\": \"\", \"status\": \"no_key\", \"title\": \"fix the queue race \\u00b7 Demo\"}"
+        "{\"category\": \"\", \"detail\": \"no OPENROUTER_API_KEY\", \"label\": \"\", \"status\": \"no_key\", \"title\": \"fix the queue race \\u00b7 Demo\"}"
     );
+    eprintln!("None");
 }
 
 #[test]
@@ -82,7 +87,7 @@ case "$2" in
         printf '%s\n200' '{"choices":[{"message":{"content":"Pinned title model"}}]}'
         ;;
     *'lets add the logo to each of the bars'*'"models":["qwen/qwen4-35b-a3b","qwen/qwen3.7-flash"]'*)
-        printf '%s\n200' '{"model":"qwen/qwen3.7-flash","choices":[{"message":{"content":"Logo background placement"}}]}'
+        printf '%s\n200' '{"model":"qwen/qwen3.7-flash","choices":[{"message":{"content":"feature|Logo background placement"}}]}'
         ;;
     *)
         printf '%s\n429' '{"error":{"message":"Provider returned error","code":429,"metadata":{"raw":"qwen/qwen4-35b-a3b is temporarily rate-limited upstream."}}}'
@@ -123,6 +128,7 @@ esac
         let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(result["status"], status, "{result}");
         assert_eq!(result["label"], label);
+        assert_eq!(result["category"], if label == "Logo background placement" { "feature" } else { "" });
         assert_eq!(result["title"], title);
     }
     fs::remove_dir_all(dir).unwrap();
