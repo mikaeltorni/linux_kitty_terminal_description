@@ -14,6 +14,7 @@ const DEFAULT_SUMMARY_MODEL: &str = "google/gemini-2.5-flash-lite";
 const TITLE_MODEL: &str = "qwen/qwen4-35b-a3b";
 const TITLE_FALLBACK_MODEL: &str = "qwen/qwen3.7-flash";
 
+#[derive(Debug)]
 pub struct Described {
     pub status: String,
     pub label: String,
@@ -21,24 +22,38 @@ pub struct Described {
     pub detail: String,
 }
 
+/// Build title metadata with raw fallback.
+/// Parameters: prompt - user task; project_path - project for title context.
+/// Returns: title, label and generation status.
 pub fn describe_prompt(prompt: &str, project_path: &str) -> Described {
+    eprintln!("prompt_len={} project_path={project_path}", prompt.len());
     let task = clean_title_prompt(prompt);
     let fallback = prompt_title(prompt, project_path);
     if task.is_empty() {
-        return Described { status: "skipped".into(), label: String::new(), title: fallback, detail: "empty prompt".into() };
+        let result = Described { status: "skipped".into(), label: String::new(), title: fallback, detail: "empty prompt".into() };
+        eprintln!("status={} label={:?}", result.status, result.label);
+        return result;
     }
     if api_key().is_empty() {
-        return Described { status: "no_key".into(), label: String::new(), title: fallback, detail: "no OPENROUTER_API_KEY".into() };
+        let result = Described { status: "no_key".into(), label: String::new(), title: fallback, detail: "no OPENROUTER_API_KEY".into() };
+        eprintln!("status={} label={:?}", result.status, result.label);
+        return result;
     }
     let generated = request_summary(&task);
     if generated.status == "ok" {
         let label = clean_label(&generated.label, 8, 64);
         if label.is_empty() {
-            return Described { status: "error".into(), label: String::new(), title: fallback, detail: "empty label".into() };
+            let result = Described { status: "error".into(), label: String::new(), title: fallback, detail: "empty label".into() };
+            eprintln!("status={} label={:?}", result.status, result.label);
+            return result;
         }
-        return Described { status: "ok".into(), title: prompt_title(&label, project_path), label, detail: generated.detail };
+        let result = Described { status: "ok".into(), title: prompt_title(&label, project_path), label, detail: generated.detail };
+        eprintln!("status={} label={:?}", result.status, result.label);
+        return result;
     }
-    Described { status: generated.status, label: String::new(), title: fallback, detail: generated.detail }
+    let result = Described { status: generated.status, label: String::new(), title: fallback, detail: generated.detail };
+    eprintln!("status={} label={:?}", result.status, result.label);
+    result
 }
 
 #[derive(Debug)]
@@ -314,6 +329,12 @@ pub fn py_json(value: &str) -> String {
     out
 }
 
+/// Serialize a description for machine consumers.
+/// Parameters: item - completed description.
+/// Returns: JSON object text.
 pub fn describe_json(item: &Described) -> String {
-    format!("{{\"detail\": {}, \"label\": {}, \"status\": {}, \"title\": {}}}", py_json(&item.detail), py_json(&item.label), py_json(&item.status), py_json(&item.title))
+    eprintln!("item_status={}", item.status);
+    let result = format!("{{\"detail\": {}, \"label\": {}, \"status\": {}, \"title\": {}}}", py_json(&item.detail), py_json(&item.label), py_json(&item.status), py_json(&item.title));
+    eprintln!("json_len={}", result.len());
+    result
 }

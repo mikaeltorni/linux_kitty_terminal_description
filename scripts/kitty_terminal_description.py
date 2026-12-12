@@ -817,28 +817,31 @@ def describe_prompt(prompt: str, project_path: str = "") -> dict[str, str]:
     completion messages and woven into a contextual title. On any non-OK
     status it falls back to a raw prompt title and logs the reason.
 
-    Args:
-        prompt (str): Free-form prompt text.
-        project_path (str): Project path used for context and label caching.
-
-    Returns:
-        dict[str, str]: Keys ``status``, ``label``, ``title``, and ``detail``.
+    Parameters: prompt - user task; project_path - context for title and caching.
+    Returns: status, label, title and detail fields.
     """
+    print(f"prompt_len={len(prompt or str())} project_path={project_path}", file=sys.stderr)
     task = normalize_task_description(prompt)
     fallback = prompt_title_with_git_context(prompt, project_path)
     if not task:
-        return {"status": STATUS_SKIPPED, "label": "", "title": fallback, "detail": "empty prompt"}
+        response = {"status": STATUS_SKIPPED, "label": "", "title": fallback, "detail": "empty prompt"}
+        print(response["status"], response["label"], file=sys.stderr)
+        return response
     result = summarize_prompt(task)
     if result.status == STATUS_OK and result.label:
         store_project_feature_label(project_path, result.label)
-        return {
+        response = {
             "status": result.status,
             "label": result.label,
             "title": prompt_title_with_git_context(result.label, project_path),
             "detail": result.detail,
         }
+        print(response["status"], response["label"], file=sys.stderr)
+        return response
     logger.info("describe_prompt fallback status=%s detail=%s", result.status, result.detail)
-    return {"status": result.status, "label": "", "title": fallback, "detail": result.detail}
+    response = {"status": result.status, "label": "", "title": fallback, "detail": result.detail}
+    print(response["status"], response["label"], file=sys.stderr)
+    return response
 
 
 def completion_message(project_name: str, project_path: str = "") -> str:
