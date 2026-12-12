@@ -37,10 +37,10 @@ if str(SCRIPT_DIR) not in sys.path:
 from logging_utils import get_logger
 
 
-# Cheap OpenRouter model for titles/commits. qwen/qwen3.7-flash was the prior
-# default but hits free-tier upstream 429s; override with OPENROUTER_SUMMARY_MODEL.
+# Keep generic text and commit generation independent of title routing.
 DEFAULT_SUMMARY_MODEL = "google/gemini-2.5-flash-lite"
-TITLE_FALLBACK_MODEL = "openai/gpt-4.1-nano"
+TITLE_MODEL = "qwen/qwen4-35b-a3b"
+TITLE_FALLBACK_MODEL = "qwen/qwen3.7-flash"
 DEFAULT_SUMMARY_CACHE_TTL_SECONDS = 6 * 60 * 60
 FEATURE_LABEL_TTL_SECONDS = 2 * 60 * 60
 OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
@@ -513,7 +513,8 @@ def summarize_prompt(prompt: str, *, model: str | None = None, key: str | None =
         result = SummaryResult(STATUS_SKIPPED, "", "empty prompt")
         print(result, file=sys.stderr)
         return result
-    resolved_model = model or summary_model()
+    override = model or os.environ.get("OPENROUTER_SUMMARY_MODEL", "").strip()
+    resolved_model = override or TITLE_MODEL
     cached_label = read_cached_label(resolved_model, cleaned_prompt)
     if cached_label:
         logger.info("summarize_prompt cache hit model=%s", resolved_model)
@@ -529,7 +530,7 @@ def summarize_prompt(prompt: str, *, model: str | None = None, key: str | None =
         key=key,
         max_tokens=40,
         event="summarize_prompt",
-        fallback_model=TITLE_FALLBACK_MODEL if model is None and resolved_model == DEFAULT_SUMMARY_MODEL else None,
+        fallback_model=TITLE_FALLBACK_MODEL if not override else None,
     )
     if generated.status != STATUS_OK:
         print(generated, file=sys.stderr)
