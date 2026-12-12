@@ -122,9 +122,55 @@ default). Provider failures are returned as structured statuses.
 Environment is read in this order:
 
 1. `OPENROUTER_ENV_FILE`
-2. `~/.config/linux-kitty-terminal-description/openrouter.env`
+2. `~/.config/linux-kitty-terminal-description/openrouter.env` (mode 0600, holds `OPENROUTER_API_KEY`)
 3. this repository's `.env`
 4. `.env` next to the installed command
+
+### `kitty-terminal-description` subcommand reference
+
+The installed command is `~/.local/bin/kitty-terminal-description` — a Rust
+binary when cargo is available at install time, otherwise the Python launcher
+`scripts/kitty_terminal_description.py` (same subcommands). Unknown commands
+print usage and exit non-zero.
+
+| Subcommand | Arguments / input | Output |
+| --- | --- | --- |
+| `describe` | `--prompt TEXT` (required), `--project-path PATH`, `--json` | The generated title; with `--json`, a `{status,text,detail}` object including the generation status. Falls back to the raw prompt title without a key. |
+| `title` | `--prompt TEXT` (required), `--project-path PATH`, `--print-title` | The title (only with `--print-title`). |
+| `completion-message` | `--project-name`, `--project-path` | Completion notice for the tab title. |
+| `commit-message` | `--project-path`; unified diff on **stdin** | Exactly one validated Conventional Commits subject; exits 2 with no output on missing credentials, empty diff, or invalid model output. |
+| `generate-json` | one JSON request on **stdin** (`system_prompt`, `user_prompt`, `model`, `max_tokens`, `temperature`) | `{status,text,detail}` JSON; 65,536-token output ceiling, temperature 0. |
+| `claude-hook` | Claude `UserPromptSubmit` payload on **stdin** | Tab-title update for the Claude hook. |
+| `clean-label` | `TEXT` | Sanitized label, clamped to 8–64 chars. |
+| `env-copy-key` | `SOURCE TARGET` | Copies `OPENROUTER_API_KEY` between env files. |
+| `env-set-key` | `TARGET`; key on **stdin** | Writes the key to the target env file (mode 0600); exit 2 on failure. |
+| `hook-config` | `SETTINGS COMMAND` | Registers a `hooks.UserPromptSubmit` entry (`{"type":"command","command":…}`) in a Claude `settings.json`. |
+| `hook-remove` | `SETTINGS` | Removes that hook entry. |
+
+The `claude_hook` component wires `UserPromptSubmit` in `~/.claude/settings.json`
+to `kitty-terminal-description claude-hook`; the `env_file` component prompts
+for the OpenRouter key and stores it in
+`~/.config/linux-kitty-terminal-description/openrouter.env`.
+
+### Environment variables
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `OPENROUTER_API_KEY` | — | API key; lookup order above. |
+| `OPENROUTER_ENV_FILE` | — | First lookup location for the key. |
+| `OPENROUTER_ENDPOINT` | `https://openrouter.ai/api/v1/chat/completions` | API endpoint. |
+| `OPENROUTER_SUMMARY_MODEL` | `google/gemini-2.5-flash-lite` (fallback `openai/gpt-4.1-nano` on rate-limit) | Title model. |
+| `OPENROUTER_COMMIT_MODEL` | same as summary model | Commit-subject model. |
+| `OPENROUTER_SUMMARY_TIMEOUT` | `8` s | Per-request timeout (non-positive/invalid → default). |
+| `OPENROUTER_GENERATE_TIMEOUT` | `600` s | Timeout for `generate-json` long requests. |
+| `OPENROUTER_SUMMARY_CACHE_TTL` | `21600` s (6 h); `<= 0` disables | Summary cache lifetime. |
+| `OPENROUTER_SUMMARY_CACHE_DIR` | `$STATE_DIR/summary-cache` | Summary cache directory. |
+| `KITTY_WINDOW_ID` | — | Kitty window the title applies to. |
+| `KITTY_TERMINAL_DESCRIPTION_LOG_DIR` / `_STATE_DIR` / `_SOURCE_ENV` | repo defaults | Log/state/source-env overrides. |
+
+The installer also appends `allow_remote_control yes` to
+`~/.config/kitty/kitty.conf` (idempotent) via the `kitty_remote_control`
+component.
 
 ## Development
 
