@@ -371,7 +371,7 @@ def test_describe_json_routes_around_the_logged_primary_model_throttle(monkeypat
         if payload.get("models") != ["qwen/qwen4-35b-a3b", "qwen/qwen3.7-flash"]:
             raise _http_error(429, "qwen/qwen4-35b-a3b is temporarily rate-limited upstream.")
         result = _fake_urlopen_returning(
-            {"model": "qwen/qwen3.7-flash", "choices": [{"message": {"content": "Logo background placement"}}]}
+            {"model": "qwen/qwen3.7-flash", "choices": [{"message": {"content": "feature|Logo background placement"}}]}
         )(req, timeout=timeout)
         print(result, file=summ.sys.stderr)
         return result
@@ -381,5 +381,7 @@ def test_describe_json_routes_around_the_logged_primary_model_throttle(monkeypat
     result = json.loads(capsys.readouterr().out)
     assert result["status"] == "ok", result
     assert result["label"] == "Logo background placement"
+    assert result["category"] == "feature"
+    assert summ.describe_prompt(prompt, "/work/demo")["category"] == "feature"
     assert result["title"] == "Logo background placement · Demo"
     print(None, file=summ.sys.stderr)

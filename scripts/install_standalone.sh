@@ -175,6 +175,7 @@ install_cli() {
     KITTY_RUST_BUILT=1
     run_as_target install -D -m 0755 "$SCRIPT_DIR/target/release/kitty-terminal-description" "$bin_dir/kitty-terminal-description"
   else
+    run_as_target install -D -m 0644 "$SCRIPT_DIR/scripts/title_prompt.txt" "$bin_dir/title_prompt.txt"
     run_as_target install -D -m 0755 "$SCRIPT_DIR/scripts/kitty_terminal_description.py" "$bin_dir/kitty-terminal-description"
   fi
   run_as_target install -D -m 0644 "$SCRIPT_DIR/scripts/logging_utils.py" "$bin_dir/logging_utils.py"
