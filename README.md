@@ -91,12 +91,17 @@ OpenRouter key, `describe` prints the raw prompt title and does not call the
 network. The installer uses `env-copy-key`, `env-set-key`, and `hook-config`
 to write the key file and the Claude hook.
 
-For title summaries, OpenRouter tries `google/gemini-2.5-flash-lite` first and
-can route the same request to `openai/gpt-4.1-nano` if the primary model is
+For title summaries, OpenRouter tries `qwen/qwen4-35b-a3b` first and
+can route the same request to `qwen/qwen3.7-flash` if the primary model is
 rate limited or unavailable. Set `OPENROUTER_SUMMARY_MODEL` to a different model
 ID to use that model alone. If title generation fails, the standalone command
 returns a raw-prompt title and ACC uses its neutral `Task` placeholder. Use
 `describe --json` to read the generation status alongside the title and label.
+The same request produces a separate `category` field. Values are `bugfix`,
+`feature`, `docs`, `config` (including model choices), `query`, `refactor`,
+`test` and `other`. An unavailable or unrecognized category is empty.
+Run `cargo build && python3 tests/evaluate_titles.py` for a paid OpenRouter
+check of both title models with synthetic tasks and wrong-category controls.
 
 ```bash
 kitty-terminal-description describe --prompt "fix the flaky test" --project-path "$PWD"
@@ -135,7 +140,7 @@ print usage and exit non-zero.
 
 | Subcommand | Arguments / input | Output |
 | --- | --- | --- |
-| `describe` | `--prompt TEXT` (required), `--project-path PATH`, `--json` | The generated title; with `--json`, a `{status,text,detail}` object including the generation status. Falls back to the raw prompt title without a key. |
+| `describe` | `--prompt TEXT` (required), `--project-path PATH`, `--json` | The generated title; with `--json`, a `{status,label,title,category,detail}` object including the generation status. Falls back to the raw prompt title without a key. |
 | `title` | `--prompt TEXT` (required), `--project-path PATH`, `--print-title` | The title (only with `--print-title`). |
 | `completion-message` | `--project-name`, `--project-path` | Completion notice for the tab title. |
 | `commit-message` | `--project-path`; unified diff on **stdin** | Exactly one validated Conventional Commits subject; exits 2 with no output on missing credentials, empty diff, or invalid model output. |
@@ -159,7 +164,7 @@ for the OpenRouter key and stores it in
 | `OPENROUTER_API_KEY` | — | API key; lookup order above. |
 | `OPENROUTER_ENV_FILE` | — | First lookup location for the key. |
 | `OPENROUTER_ENDPOINT` | `https://openrouter.ai/api/v1/chat/completions` | API endpoint. |
-| `OPENROUTER_SUMMARY_MODEL` | `google/gemini-2.5-flash-lite` (fallback `openai/gpt-4.1-nano` on rate-limit) | Title model. |
+| `OPENROUTER_SUMMARY_MODEL` | `qwen/qwen4-35b-a3b` (fallback `qwen/qwen3.7-flash` for titles) | Title model. |
 | `OPENROUTER_COMMIT_MODEL` | same as summary model | Commit-subject model. |
 | `OPENROUTER_SUMMARY_TIMEOUT` | `8` s | Per-request timeout (non-positive/invalid → default). |
 | `OPENROUTER_GENERATE_TIMEOUT` | `600` s | Timeout for `generate-json` long requests. |
