@@ -43,6 +43,11 @@ shells out to `kitty-terminal-description` for every prompt-title and
 finish-announcement summary (degrading to the raw-prompt title when the command
 is absent — it keeps no summarizer of its own).
 
+## Requirements
+
+- **Tested on:** Ubuntu 24.04.5 LTS (x86_64). with Kitty and tmux.
+- Python >= 3.12 (`pyproject.toml`), a running Kitty instance for the tab titles, and optionally an OpenRouter API key or a Claude Code install for the title providers
+
 ## Repository dependencies
 
 This repository installs and runs **standalone** — it summarizes prompts on its
