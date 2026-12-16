@@ -367,7 +367,8 @@ def test_describe_json_routes_around_the_logged_primary_model_throttle(monkeypat
         """
         print(f"req={req} timeout={timeout}", file=summ.sys.stderr)
         payload = json.loads(req.data)
-        assert payload["messages"][-1]["content"] == prompt
+        assert payload["messages"][-1]["content"] == summ.format_summary_input(prompt)
+        assert payload["temperature"] == 0.0
         if payload.get("models") != ["qwen/qwen4-35b-a3b", "qwen/qwen3.7-flash"]:
             raise _http_error(429, "qwen/qwen4-35b-a3b is temporarily rate-limited upstream.")
         result = _fake_urlopen_returning(
