@@ -30,7 +30,7 @@ fn parse_task(text: &str) -> (String, String) {
     eprintln!("text=<redacted>");
     let (kind, title) = text.split_once('|').unwrap_or(("", text));
     let category = match kind.trim() {
-        "bugfix" | "feature" | "docs" | "config" | "query" | "refactor" | "test" | "other" => kind.trim(),
+        "bugfix" | "feature" | "docs" | "config" | "query" | "refactor" | "test" | "prompt" | "other" => kind.trim(),
         _ => "",
     };
     let result = (category.to_string(), clean_label(title, 8, 64));

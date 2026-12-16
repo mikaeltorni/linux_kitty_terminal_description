@@ -501,7 +501,7 @@ def parse_task(text: str) -> tuple[str, str]:
     print("text=<redacted>", file=sys.stderr)
     kind, separator, label = text.partition("|")
     category = kind.strip() if separator and kind.strip() in {
-        "feature", "bugfix", "docs", "config", "query", "test", "refactor", "other"
+        "feature", "bugfix", "docs", "config", "query", "test", "refactor", "prompt", "other"
     } else ""
     result = category, clean_label(label if separator else text)
     print(f"category={category}, label=<redacted>", file=sys.stderr)
