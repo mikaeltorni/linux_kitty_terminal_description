@@ -104,7 +104,11 @@ returns a raw-prompt title and ACC uses its neutral `Task` placeholder. Use
 `describe --json` to read the generation status alongside the title and label.
 The same request produces a separate `category` field. Values are `bugfix`,
 `feature`, `docs`, `config` (including model choices), `query`, `refactor`,
-`test` and `other`. An unavailable or unrecognized category is empty.
+`test`, `prompt` and `other`. An unavailable or unrecognized category is empty.
+The `prompt` category covers pure prompt engineering tasks such as writing,
+refining or evaluating AI instructions. For example,
+`kitty-terminal-description describe --json --prompt "Rewrite the system prompt to cite sources"`
+should return `"category": "prompt"`. Building a prompt editor is a `feature`.
 Run `cargo build && python3 tests/evaluate_titles.py` for a paid OpenRouter
 check of both title models with synthetic tasks and wrong-category controls.
 
