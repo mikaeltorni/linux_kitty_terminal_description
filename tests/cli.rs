@@ -219,3 +219,42 @@ fn stderr_logs_prompt_lengths_not_full_prompts() {
     fs::remove_dir_all(&dir).unwrap();
     eprintln!("None");
 }
+
+/// Title classification must quote raw user text as data and run deterministically.
+/// Parameters: none.
+/// Returns: None.
+#[test]
+fn describe_quotes_user_message_and_uses_zero_temperature() {
+    eprintln!("parameters=none");
+    let dir = std::env::temp_dir().join(format!("kitty-quote-temp-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let curl = dir.join("curl");
+    let body_file = dir.join("body.json");
+    fs::write(&curl, format!(r#"#!/bin/sh
+while [ "$#" -gt 1 ] && [ "$1" != "--data-binary" ]; do shift; done
+printf '%s' "$2" > {body}
+printf '%s\n200' '{{"choices":[{{"message":{{"content":"bugfix|Fix review queue stuck"}}}}]}}'
+"#, body = body_file.display())).unwrap();
+    fs::set_permissions(&curl, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut paths = vec![dir.clone()];
+    paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
+    let mut command = Command::new(bin());
+    isolated(&mut command);
+    let output = command
+        .env("PATH", std::env::join_paths(&paths).unwrap())
+        .env("OPENROUTER_API_KEY", "sk-test-key")
+        .args(["describe", "--json", "--prompt", "/goal investigate why queue is stuck and fix it", "--project-path", "/work/demo"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output);
+    let sent: serde_json::Value = serde_json::from_str(&fs::read_to_string(&body_file).unwrap()).unwrap();
+    assert_eq!(sent["temperature"], serde_json::json!(0.0));
+    let user_msg = sent["messages"][1]["content"].as_str().unwrap_or("");
+    assert!(user_msg.contains("<user_message>\ninvestigate why queue is stuck and fix it\n</user_message>"), "unexpected user message:\n{user_msg}");
+    let reply: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(reply["category"], "bugfix");
+    assert_eq!(reply["label"], "Fix review queue stuck");
+    fs::remove_dir_all(&dir).unwrap();
+    eprintln!("None");
+}

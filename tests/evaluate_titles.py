@@ -1,4 +1,4 @@
-"""Run after cargo build. Record synthetic title requests and responses outside Git."""
+"""Run after cargo build. Record synthetic and logged title requests/responses outside Git."""
 import json
 import os
 from pathlib import Path
@@ -8,14 +8,27 @@ import tempfile
 import time
 
 cases = [
-    ("Fix the crash when opening the sidebar", "bugfix", "sidebar"),
-    ("Build a calendar view for upcoming events", "feature", "calendar"),
-    ("Write README instructions for exporting CSV", "docs", "csv"),
-    ("Add Qwen to the list of available models", "config", "qwen"),
-    ("How does the scheduler decide what runs first?", "query", "schedul"),
-    ("Extract the parser into a module without behavior changes", "refactor", "pars"),
-    ("Add regression tests for pagination", "test", "pagin"),
-    ("Translate this greeting into Finnish: good morning", "other", "finnish"),
+    ("Fix the crash when opening the sidebar", "bugfix", "sidebar", ()),
+    ("Build a calendar view for upcoming events", "feature", "calendar", ()),
+    ("Write README instructions for exporting CSV", "docs", "csv", ()),
+    ("Add Qwen to the list of available models", "config", "qwen", ()),
+    ("How does the scheduler decide what runs first?", "query", "schedul", ()),
+    ("Extract the parser into a module without behavior changes", "refactor", "pars", ()),
+    ("Add regression tests for pagination", "test", "pagin", ()),
+    ("Translate this greeting into Finnish: good morning", "other", "finnish",
+     (("query|Translate greeting to Finnish", False),)),
+    ("/goal investigate why the review queue is stuck at 20. Is there some ghost session that has not been reviewed? cuz I have pressed right click many times to review them all and its still stuck. It should review the earliest ones first so we can push them gradually from there onwards. Analyze properly and implement a proper fix for it.",
+     "bugfix", "review", (("query|Review queue stuck investigation", False),)),
+    ("/goal thats not a question. See what went wrong, change the prompt properly or the systems to fix it",
+     "bugfix", "prompt", (("query|Investigate prompt issue", False),)),
+    ("/goal for some reason this seems incorrect in terms of commits in the past 24 hours. especially with the low token count and total run time. Investigate and fix it in the new deps repo.",
+     "bugfix", "commit", (("query|Investigate incorrect commit stats", False),)),
+    ("/goal for some reason its still not showing id IDs instead of the number and letter strings like the session topleft cli ids 3 numbered atm and of when 1000 sessions have been launched it will be four numbered",
+     "bugfix", "id", (("query|Session ID display format", False),)),
+    ("/goal lets start by VM testing the whole stack properly. Everything should be setup. Make sure so that the installation succeeds on this machine, fix any errors and keep testing until its complete with all of the components.",
+     "test", "vm", (("query|VM test full stack installation", False),)),
+    ("/goal the review system says that theres over 2000 commits and huge delta. What happened? can you investigate?",
+     "query", "commit", (("bugfix|Fix large commit delta", False),)),
 ]
 root = Path(__file__).resolve().parents[1]
 out = Path(tempfile.mkdtemp(prefix="title-eval-"))
@@ -35,9 +48,9 @@ exit "$status"
 wrapper.chmod(0o700)
 failed = []
 for model in ("qwen/qwen4-35b-a3b", "qwen/qwen3.7-flash"):
-    for prompt, expected, keyword in cases:
+    for index, (prompt, expected, keyword, extra_controls) in enumerate(cases):
         for attempt in range(3):
-            folder = out / model.split("/")[1] / expected / str(attempt)
+            folder = out / model.split("/")[1] / f"{index:02d}-{expected}" / str(attempt)
             folder.mkdir(parents=True)
             env = dict(os.environ, OPENROUTER_SUMMARY_MODEL=model, CASE=str(folder),
                        REAL_CURL=shutil.which("curl"), PATH=f"{out}:{os.environ['PATH']}")
@@ -47,7 +60,7 @@ for model in ("qwen/qwen4-35b-a3b", "qwen/qwen3.7-flash"):
             (folder / "cli").write_text(f"{call.returncode}\n{call.stdout}\n{call.stderr}")
             call.check_returncode()
             result = json.loads(call.stdout)
-            print(model, expected, result, flush=True)
+            print(model, f"{index:02d}-{expected}", result, flush=True)
             if not result["detail"].startswith("HTTP 429") or attempt == 2:
                 break
             time.sleep(10 * (attempt + 1))
@@ -59,16 +72,15 @@ for model in ("qwen/qwen4-35b-a3b", "qwen/qwen3.7-flash"):
         answer = raw["choices"][0]["message"]["content"].strip()
         wrong = "feature" if expected != "feature" else "bugfix"
         verdicts = []
-        controls = [(answer, True), (f"{wrong}|{result['label']}", False)]
-        if expected == "other":
-            controls.append(("query|Translate greeting to Finnish", False))
+        controls = [(answer, True), (f"{wrong}|{result['label']}", False), *extra_controls]
         for candidate, required in controls:
             kind, _, title = candidate.partition("|")
             accepted = (kind == expected and keyword in title.lower()
-                        and 2 <= len(title.split()) <= 5 and title == result["label"]
-                        and result["category"] == expected)
+                        and 2 <= len(title.split()) <= 5)
+            if candidate == answer:
+                accepted = accepted and title == result["label"] and result["category"] == expected
             verdicts.append([candidate, accepted, required])
             if accepted != required:
-                failed.append((model, prompt, candidate))
+                failed.append((model, f"{index:02d}-{expected}", prompt, candidate))
         (folder / "judge").write_text(json.dumps(verdicts))
 assert not failed, failed
