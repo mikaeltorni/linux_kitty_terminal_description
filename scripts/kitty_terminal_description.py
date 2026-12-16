@@ -498,13 +498,13 @@ def parse_task(text: str) -> tuple[str, str]:
     Parameters: text - model output or cached response.
     Returns: known category or empty string, and cleaned label.
     """
-    print(f"text={text}", file=sys.stderr)
+    print("text=<redacted>", file=sys.stderr)
     kind, separator, label = text.partition("|")
     category = kind.strip() if separator and kind.strip() in {
         "feature", "bugfix", "docs", "config", "query", "test", "refactor", "other"
     } else ""
     result = category, clean_label(label if separator else text)
-    print(result, file=sys.stderr)
+    print(f"category={category}, label=<redacted>", file=sys.stderr)
     return result
 
 
