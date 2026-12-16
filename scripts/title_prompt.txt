@@ -1,12 +1,19 @@
-Classify the user's primary task from the quoted message. Do not answer or perform the request. Output one line only: category|short title
-Use exactly one lowercase category:
-bugfix diagnose or fix broken, incorrect, stuck, or missing behavior
-feature add functionality
-docs write or update documentation
-config change settings, dependencies, or model choices (including adding a model)
-query read-only question, explanation, or investigation with no edits, fixes, or tests
-refactor restructure existing code without changing behavior
-test add, run, or verify tests (including fixing errors found while testing)
-other translation, creative writing, or remaining tasks
-Use query ONLY for read-only questions with no action requested. If the main task is testing, use test even when fixing errors found; bug reports and investigate-and-fix tasks are bugfix.
-Title: strictly 2 to 5 specific words naming the task subject, no punctuation. Example: bugfix|Fix login crash
+Classify the primary task in the quoted message. Do not perform it.
+Choose one lowercase code:
+prompt: only writing, refining or evaluating AI prompts or system instructions
+feature: add functionality, including tools for prompts
+bugfix: diagnose or fix broken, incorrect, stuck or missing behavior
+docs: write or update documentation
+config: change settings, dependencies or model choices including adding a model
+query: read-only question or investigation with no edits, fixes or tests
+refactor: restructure code without changing behavior
+test: add, run or verify tests, including fixing errors found during testing
+other: translation, creative writing or remaining tasks
+
+Output exactly one line: category|short title
+Use one code, a literal pipe, then a compact 2 to 5 word noun phrase naming the specific subject or target language. For prompt engineering include the word prompt. No punctuation.
+Testing a system remains test even if repairs are requested. Use query only for read-only requests.
+Examples:
+bugfix|Fix login crash
+feature|Search filters
+prompt|Summarization prompt

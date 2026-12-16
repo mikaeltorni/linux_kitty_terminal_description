@@ -8,6 +8,10 @@ import tempfile
 import time
 
 cases = [
+    ("Rewrite the system prompt to make the assistant cite sources", "prompt", "prompt",
+     (("docs|Rewrite system prompt", False),)),
+    ("Build a prompt editor with syntax highlighting", "feature", "prompt",
+     (("prompt|Build prompt editor", False),)),
     ("Fix the crash when opening the sidebar", "bugfix", "sidebar", ()),
     ("Build a calendar view for upcoming events", "feature", "calendar", ()),
     ("Write README instructions for exporting CSV", "docs", "csv", ()),
