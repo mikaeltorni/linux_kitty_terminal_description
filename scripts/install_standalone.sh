@@ -179,6 +179,11 @@ install_cli() {
     run_as_target install -D -m 0755 "$SCRIPT_DIR/scripts/kitty_terminal_description.py" "$bin_dir/kitty-terminal-description"
   fi
   run_as_target install -D -m 0644 "$SCRIPT_DIR/scripts/logging_utils.py" "$bin_dir/logging_utils.py"
+  # The Python launcher is split into focused sibling modules (kitty_*.py);
+  # install them next to the entry so the installed command keeps importing them.
+  for module in kitty_config kitty_labels kitty_titles kitty_cache kitty_openrouter; do
+    run_as_target install -D -m 0644 "$SCRIPT_DIR/scripts/$module.py" "$bin_dir/$module.py"
+  done
   __core_cli_installed=1
   msg "Installed kitty-terminal-description CLI at $bin_dir/kitty-terminal-description"
 }

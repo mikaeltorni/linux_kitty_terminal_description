@@ -199,6 +199,18 @@ bash -n install.sh scripts/install_standalone.sh
 
 Do not use plain `pip install <package>` for dependency resolution.
 
+### Python launcher layout
+
+`scripts/kitty_terminal_description.py` is the thin CLI entry (the installed
+`kitty-terminal-description` launcher) and re-exports every public name. The
+focused sibling modules under `scripts/` own the independently changeable
+pieces: `kitty_config.py` (constants, state dir, env resolvers),
+`kitty_labels.py` (model-output cleaning/parsing), `kitty_titles.py` (title
+composition and the terminal-title writer), `kitty_cache.py` (summary-label
+cache) and `kitty_openrouter.py` (OpenRouter request/response plumbing). The
+orchestration graph stays in the entry module so callers can keep patching its
+attributes; the installer ships the sibling modules next to the launcher.
+
 ## Component selection
 
 This repository's `install.sh` participates in the shared installer
