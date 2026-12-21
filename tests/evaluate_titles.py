@@ -32,7 +32,15 @@ cases = [
     ("/goal lets start by VM testing the whole stack properly. Everything should be setup. Make sure so that the installation succeeds on this machine, fix any errors and keep testing until its complete with all of the components.",
      "test", "vm", (("query|VM test full stack installation", False),)),
     ("/goal the review system says that theres over 2000 commits and huge delta. What happened? can you investigate?",
-     "query", "commit", (("bugfix|Fix large commit delta", False),)),
+     "bugfix", "delta", (("query|Investigate large commit delta", False),)),
+    ("/goal investigate why the session 536 that we just finished still opened two different review sessions?",
+     "bugfix", "review", (("query|Session 536 duplicate review sessions", False),)),
+    ("/goal lets investigate why this is merged to master but I dont see the commits in the top right didnt try review try to resolve it",
+     "bugfix", "commit", (("query|Investigate missing merged commits", False),)),
+    ("Can you add a dark mode toggle to the settings page?",
+     "feature", "dark", (("query|Dark mode toggle", False),)),
+    ("Where is the OpenRouter API key loaded from?",
+     "query", "key", (("config|OpenRouter API key", False),)),
 ]
 root = Path(__file__).resolve().parents[1]
 out = Path(tempfile.mkdtemp(prefix="title-eval-"))
