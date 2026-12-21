@@ -29,7 +29,7 @@ def _repo_root() -> Path:
 
 def _default_log_dir() -> Path:
     """Resolve the default log directory for scripts installed from this repo."""
-    override = os.environ.get("KITTY_TERMINAL_DESCRIPTION_LOG_DIR", "").strip()
+    override = os.environ.get("KTD_LOG_DIR", "").strip()
     if override:
         return Path(override).expanduser()
     repo_root = _repo_root()

@@ -137,7 +137,7 @@ fn claude_hook() -> Result<u8, String> {
     if prompt.is_empty() {
         return Ok(0);
     }
-    let project = env::var("CODEX_AGENT_PROJECT_PATH").unwrap_or_default();
+    let project = env::var("ACC_PROJECT_PATH").unwrap_or_default();
     let project = if project.trim().is_empty() { payload.get("cwd").and_then(|value| value.as_str()).unwrap_or("").to_string() } else { project };
     let _item = summary::describe_prompt(&prompt, &project);
     Ok(0)

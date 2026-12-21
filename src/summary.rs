@@ -90,7 +90,7 @@ pub fn commit_subject(diff: &str, project_path: &str) -> Generated {
         eprintln!("{result:?}");
         return result;
     }
-    let model = env::var("OPENROUTER_COMMIT_MODEL").unwrap_or_default();
+    let model = env::var("KTD_OPENROUTER_COMMIT_MODEL").unwrap_or_default();
     let model = if model.trim().is_empty() { summary_model() } else { model.trim().to_string() };
     let project = if project_path.trim().is_empty() { "(unknown repository)" } else { project_path };
     let clipped: String = cleaned.chars().take(120_000).collect();
@@ -145,7 +145,7 @@ pub fn generate_text(system_prompt: &str, user_prompt: &str, max_tokens: i64) ->
 /// Returns: configured model or the default.
 fn summary_model() -> String {
     eprintln!("parameters=none");
-    let model = env::var("OPENROUTER_SUMMARY_MODEL").unwrap_or_default();
+    let model = env::var("KTD_OPENROUTER_SUMMARY_MODEL").unwrap_or_default();
     let result = if model.trim().is_empty() { DEFAULT_SUMMARY_MODEL.into() } else { model.trim().to_string() };
     eprintln!("{result:?}");
     result
@@ -168,7 +168,7 @@ fn format_summary_input(prompt: &str) -> String {
 /// Returns: the generated label or provider failure.
 fn request_summary(prompt: &str) -> Generated {
     eprintln!("prompt_len={}", prompt.len());
-    let model = env::var("OPENROUTER_SUMMARY_MODEL").unwrap_or_default();
+    let model = env::var("KTD_OPENROUTER_SUMMARY_MODEL").unwrap_or_default();
     let model = model.trim();
     let models = if model.is_empty() {
         vec![TITLE_MODEL, TITLE_FALLBACK_MODEL]
@@ -302,7 +302,7 @@ pub fn api_key() -> String {
 
 fn env_files() -> Vec<PathBuf> {
     let mut paths = Vec::new();
-    if let Some(path) = nonempty(&env::var("OPENROUTER_ENV_FILE").unwrap_or_default()) {
+    if let Some(path) = nonempty(&env::var("KTD_OPENROUTER_ENV_FILE").unwrap_or_default()) {
         paths.push(PathBuf::from(path));
     }
     let config = env::var("XDG_CONFIG_HOME").ok().filter(|value| !value.trim().is_empty()).map(PathBuf::from).or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")));

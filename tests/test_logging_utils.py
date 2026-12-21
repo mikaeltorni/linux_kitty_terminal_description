@@ -24,7 +24,7 @@ def load_module():
 def test_get_logger_writes_file_and_is_idempotent(monkeypatch, tmp_path):
     """File logging should create one handler and write under the log dir."""
     mod = load_module()
-    monkeypatch.setenv("KITTY_TERMINAL_DESCRIPTION_LOG_DIR", str(tmp_path / ".log"))
+    monkeypatch.setenv("KTD_LOG_DIR", str(tmp_path / ".log"))
     logger = logging.getLogger("test_file_logger")
     logger.handlers.clear()
 
@@ -45,7 +45,7 @@ def test_get_logger_writes_file_and_is_idempotent(monkeypatch, tmp_path):
 def test_log_call_records_arguments_and_return(monkeypatch, tmp_path):
     """The standard decorator should record ENTER args and EXIT return value."""
     mod = load_module()
-    monkeypatch.setenv("KITTY_TERMINAL_DESCRIPTION_LOG_DIR", str(tmp_path / ".log"))
+    monkeypatch.setenv("KTD_LOG_DIR", str(tmp_path / ".log"))
     logger = logging.getLogger("test_call_logger")
     logger.handlers.clear()
     logger = mod.get_logger("test_call_logger", "trace.log")
@@ -70,7 +70,7 @@ def test_log_call_records_arguments_and_return(monkeypatch, tmp_path):
 def test_log_call_redacts_secret_arguments_and_returns(monkeypatch, tmp_path):
     """Call tracing must never serialize API keys, tokens, or secret values."""
     mod = load_module()
-    monkeypatch.setenv("KITTY_TERMINAL_DESCRIPTION_LOG_DIR", str(tmp_path / ".log"))
+    monkeypatch.setenv("KTD_LOG_DIR", str(tmp_path / ".log"))
     logger = logging.getLogger("test_secret_logger")
     logger.handlers.clear()
     logger = mod.get_logger("test_secret_logger", "trace.log")

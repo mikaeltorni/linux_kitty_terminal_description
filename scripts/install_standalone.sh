@@ -39,12 +39,12 @@ kitty_build_cli() {
 
 kitty_setup_bin() {
   local built="$SCRIPT_DIR/target/release/kitty-terminal-description"
-  if [ "${KITTY_RUST_BUILT:-}" = 1 ] && [ -x "$built" ]; then
+  if [ "${KTD_RUST_BUILT:-}" = 1 ] && [ -x "$built" ]; then
     printf '%s\n' "$built"
     return 0
   fi
   if command -v cargo >/dev/null 2>&1 && kitty_build_cli && [ -x "$built" ]; then
-    KITTY_RUST_BUILT=1
+    KTD_RUST_BUILT=1
     printf '%s\n' "$built"
     return 0
   fi
@@ -55,15 +55,57 @@ kitty_setup_bin() {
 # user's config dir (mode 0600), securely prompt for one when interactive, or
 # create an empty placeholder when unattended. The source
 # defaults to this repository's own .env but can be overridden with
-# KITTY_TERMINAL_DESCRIPTION_SOURCE_ENV so a consumer (e.g. Agent Command Center)
+# KTD_SOURCE_ENV so a consumer (e.g. Agent Command Center)
 # can hand over its .env without leaking unrelated secrets. Non-destructive and
 # idempotent.
+
+# notice_existing_env_var - print a clear notice when VAR already exists in the
+#   current environment or in common system locations (shell rc files,
+#   /etc/environment, the systemd user environment, an existing env file), so
+#   installing the env file is transparent about any pre-existing value.
+#   Args: $1 - variable name; $2 - optional env file to also inspect.
+#   Returns: 0 (always; notices are informational).
+notice_existing_env_var() {
+  local var="${1:-}" env_file="${2:-}" value="" where="" rc
+  [ -n "$var" ] || return 0
+  if [ -n "${!var+x}" ]; then
+    value="${!var}"; where="current environment"
+  else
+    for rc in "$TARGET_HOME/.bashrc" "$TARGET_HOME/.profile" "$TARGET_HOME/.zshrc" /etc/environment; do
+      if [ -f "$rc" ] && grep -Eq "^[[:space:]]*(export[[:space:]]+)?${var}=" "$rc"; then
+        value="$(grep -E "^[[:space:]]*(export[[:space:]]+)?${var}=" "$rc" | tail -n 1 | cut -d= -f2-)"
+        where="$rc"; break
+      fi
+    done
+    if [ -z "$where" ] && command -v systemctl >/dev/null 2>&1 \
+       && systemctl --user show-environment 2>/dev/null | grep -q "^${var}="; then
+      value="$(systemctl --user show-environment 2>/dev/null | grep "^${var}=" | cut -d= -f2-)"
+      where="systemctl --user show-environment"
+    fi
+    if [ -z "$where" ] && [ -n "$env_file" ] && [ -f "$env_file" ] \
+       && grep -Eq "^[[:space:]]*(export[[:space:]]+)?${var}=" "$env_file"; then
+      value="$(grep -E "^[[:space:]]*(export[[:space:]]+)?${var}=" "$env_file" | tail -n 1 | cut -d= -f2-)"
+      where="$env_file"
+    fi
+  fi
+  if [ -n "$where" ]; then
+    msg "Notice: ${var} already exists in ${where} (current value: ${value}) - the installer will overwrite/keep it"
+  fi
+  return 0
+}
+
 install_env_file() {
-  local source_env="${KITTY_TERMINAL_DESCRIPTION_SOURCE_ENV:-$SCRIPT_DIR/.env}"
+  local source_env="${KTD_SOURCE_ENV:-$SCRIPT_DIR/.env}"
   local config_dir="$TARGET_HOME/.config/linux-kitty-terminal-description"
   local target_env="$config_dir/openrouter.env"
 
   run_as_target mkdir -p "$config_dir"
+  # This step writes the OpenRouter env file into the user's config; say so when
+  # the key (or one of this repo's KTD_* knobs) already exists on the system.
+  notice_existing_env_var OPENROUTER_API_KEY "$target_env"
+  notice_existing_env_var KTD_SOURCE_ENV
+  notice_existing_env_var KTD_LOG_DIR
+  notice_existing_env_var KTD_STATE_DIR
   if [ -f "$source_env" ] && grep -Eq '^[[:space:]]*(export[[:space:]]+)?OPENROUTER_API_KEY=' "$source_env"; then
     if setup="$(kitty_setup_bin)"; then
       run_as_target "$setup" env-copy-key "$source_env" "$target_env"
@@ -172,7 +214,7 @@ install_cli() {
   local bin_dir="$TARGET_HOME/.local/bin"
   run_as_target mkdir -p "$bin_dir"
   if kitty_build_cli; then
-    KITTY_RUST_BUILT=1
+    KTD_RUST_BUILT=1
     run_as_target install -D -m 0755 "$SCRIPT_DIR/target/release/kitty-terminal-description" "$bin_dir/kitty-terminal-description"
   else
     run_as_target install -D -m 0644 "$SCRIPT_DIR/scripts/title_prompt.txt" "$bin_dir/title_prompt.txt"
