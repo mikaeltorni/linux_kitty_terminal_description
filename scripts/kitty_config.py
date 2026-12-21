@@ -76,7 +76,7 @@ STATUS_NO_KEY = "no_key"
 
 STATE_DIR = Path(
     os.environ.get(
-        "KITTY_TERMINAL_DESCRIPTION_STATE_DIR",
+        "KTD_STATE_DIR",
         Path.home() / ".local" / "state" / "linux-kitty-terminal-description",
     )
 )
@@ -105,10 +105,10 @@ def summary_model() -> str:
     """Resolve the OpenRouter summary model id.
 
     Returns:
-        str: ``OPENROUTER_SUMMARY_MODEL`` when set and non-empty, otherwise
+        str: ``KTD_OPENROUTER_SUMMARY_MODEL`` when set and non-empty, otherwise
         :data:`DEFAULT_SUMMARY_MODEL`.
     """
-    model = (os.environ.get("OPENROUTER_SUMMARY_MODEL") or "").strip() or DEFAULT_SUMMARY_MODEL
+    model = (os.environ.get("KTD_OPENROUTER_SUMMARY_MODEL") or "").strip() or DEFAULT_SUMMARY_MODEL
     logger.debug("summary_model resolved=%s", model)
     return model
 
@@ -116,13 +116,13 @@ def summary_model() -> str:
 def request_timeout() -> float:
     """Resolve the OpenRouter request timeout in seconds.
 
-    Reads ``OPENROUTER_SUMMARY_TIMEOUT`` and falls back to ``8.0`` for unset,
+    Reads ``KTD_OPENROUTER_SUMMARY_TIMEOUT`` and falls back to ``8.0`` for unset,
     non-numeric, or non-positive values.
 
     Returns:
         float: A positive timeout in seconds.
     """
-    raw = (os.environ.get("OPENROUTER_SUMMARY_TIMEOUT") or "").strip()
+    raw = (os.environ.get("KTD_OPENROUTER_SUMMARY_TIMEOUT") or "").strip()
     try:
         value = float(raw)
     except ValueError:
@@ -137,9 +137,9 @@ def generate_timeout() -> float:
     """Resolve the timeout for long generic text-generation requests.
 
     Returns:
-        float: ``OPENROUTER_GENERATE_TIMEOUT`` when positive, otherwise 600.
+        float: ``KTD_OPENROUTER_GENERATE_TIMEOUT`` when positive, otherwise 600.
     """
-    raw = (os.environ.get("OPENROUTER_GENERATE_TIMEOUT") or "").strip()
+    raw = (os.environ.get("KTD_OPENROUTER_GENERATE_TIMEOUT") or "").strip()
     try:
         value = float(raw)
     except ValueError:
@@ -153,14 +153,14 @@ def generate_timeout() -> float:
 def summary_cache_ttl() -> float:
     """Resolve the prompt-summary cache time-to-live in seconds.
 
-    Reads ``OPENROUTER_SUMMARY_CACHE_TTL`` and falls back to
+    Reads ``KTD_OPENROUTER_SUMMARY_CACHE_TTL`` and falls back to
     :data:`DEFAULT_SUMMARY_CACHE_TTL_SECONDS` for unset or non-numeric values.
     A value ``<= 0`` disables caching at the call sites.
 
     Returns:
         float: The cache TTL in seconds.
     """
-    raw = (os.environ.get("OPENROUTER_SUMMARY_CACHE_TTL") or "").strip()
+    raw = (os.environ.get("KTD_OPENROUTER_SUMMARY_CACHE_TTL") or "").strip()
     if not raw:
         return float(DEFAULT_SUMMARY_CACHE_TTL_SECONDS)
     try:
@@ -173,14 +173,14 @@ def summary_cache_ttl() -> float:
 def env_file_candidates() -> list[Path]:
     """Build the ordered list of env-file paths to probe, most specific first.
 
-    Order: ``OPENROUTER_ENV_FILE`` override, the XDG config file, the
+    Order: ``KTD_OPENROUTER_ENV_FILE`` override, the XDG config file, the
     repository-root ``.env``, and the ``.env`` beside the installed script.
 
     Returns:
         list[Path]: Candidate env-file paths in priority order.
     """
     candidates: list[Path] = []
-    override = (os.environ.get("OPENROUTER_ENV_FILE") or "").strip()
+    override = (os.environ.get("KTD_OPENROUTER_ENV_FILE") or "").strip()
     if override:
         candidates.append(Path(override).expanduser())
     config_home = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")

@@ -64,7 +64,7 @@ for model in ("qwen/qwen4-35b-a3b", "qwen/qwen3.7-flash"):
         for attempt in range(3):
             folder = out / model.split("/")[1] / f"{index:02d}-{expected}" / str(attempt)
             folder.mkdir(parents=True)
-            env = dict(os.environ, OPENROUTER_SUMMARY_MODEL=model, CASE=str(folder),
+            env = dict(os.environ, KTD_OPENROUTER_SUMMARY_MODEL=model, CASE=str(folder),
                        REAL_CURL=shutil.which("curl"), PATH=f"{out}:{os.environ['PATH']}")
             call = subprocess.run([root / "target/debug/kitty-terminal-description", "describe",
                                    "--json", "--prompt", prompt], env=env, timeout=15,

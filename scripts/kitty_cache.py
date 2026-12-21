@@ -21,10 +21,10 @@ def summary_cache_dir() -> Path:
     """Resolve the directory holding cached OpenRouter labels.
 
     Returns:
-        Path: ``OPENROUTER_SUMMARY_CACHE_DIR`` when set, else the
+        Path: ``KTD_OPENROUTER_SUMMARY_CACHE_DIR`` when set, else the
         ``summary-cache`` subdirectory of :data:`STATE_DIR`.
     """
-    override = (os.environ.get("OPENROUTER_SUMMARY_CACHE_DIR") or "").strip()
+    override = (os.environ.get("KTD_OPENROUTER_SUMMARY_CACHE_DIR") or "").strip()
     if override:
         return Path(override).expanduser()
     return STATE_DIR / "summary-cache"

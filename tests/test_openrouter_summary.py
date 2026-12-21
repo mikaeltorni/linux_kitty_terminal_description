@@ -40,7 +40,7 @@ summ = _load_module()
 @pytest.fixture(autouse=True)
 def _isolate_cache(tmp_path, monkeypatch):
     """Point the summary cache at a throwaway dir so tests never touch the real one."""
-    monkeypatch.setenv("OPENROUTER_SUMMARY_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("KTD_OPENROUTER_SUMMARY_CACHE_DIR", str(tmp_path / "cache"))
 
 
 def _fake_urlopen_returning(payload: dict):
@@ -149,7 +149,7 @@ def test_summarize_prompt_reuses_cached_label_for_repeated_prompt(monkeypatch):
 
 def test_summarize_prompt_cache_disabled_by_zero_ttl(monkeypatch):
     """A non-positive TTL disables the cache so every call hits the API."""
-    monkeypatch.setenv("OPENROUTER_SUMMARY_CACHE_TTL", "0")
+    monkeypatch.setenv("KTD_OPENROUTER_SUMMARY_CACHE_TTL", "0")
     prompt = "add a persistent dark mode toggle"
     calls = {"count": 0}
 
@@ -211,10 +211,10 @@ def test_summarize_prompt_network_error_is_generic_error(monkeypatch):
 
 def test_summary_model_default_and_override(monkeypatch):
     """The model id should default to the constant and honor the env override."""
-    monkeypatch.delenv("OPENROUTER_SUMMARY_MODEL", raising=False)
+    monkeypatch.delenv("KTD_OPENROUTER_SUMMARY_MODEL", raising=False)
     assert summ.DEFAULT_SUMMARY_MODEL == "google/gemini-2.5-flash-lite"
     assert summ.summary_model() == summ.DEFAULT_SUMMARY_MODEL
-    monkeypatch.setenv("OPENROUTER_SUMMARY_MODEL", "vendor/new-model")
+    monkeypatch.setenv("KTD_OPENROUTER_SUMMARY_MODEL", "vendor/new-model")
     assert summ.summary_model() == "vendor/new-model"
 
 
@@ -325,7 +325,7 @@ def test_cache_round_trips_label():
 
 def test_cache_ttl_zero_disables_read_and_write(monkeypatch):
     """A non-positive TTL should disable both cache reads and writes."""
-    monkeypatch.setenv("OPENROUTER_SUMMARY_CACHE_TTL", "0")
+    monkeypatch.setenv("KTD_OPENROUTER_SUMMARY_CACHE_TTL", "0")
     summ.write_cached_label("model-a", "prompt text", "Prompt label")
     assert summ.read_cached_label("model-a", "prompt text") is None
     assert not list(summ.summary_cache_dir().glob("*.txt"))
@@ -333,7 +333,7 @@ def test_cache_ttl_zero_disables_read_and_write(monkeypatch):
 
 def test_cache_expired_entry_is_ignored(monkeypatch):
     """Entries older than the configured TTL should behave as cache misses."""
-    monkeypatch.setenv("OPENROUTER_SUMMARY_CACHE_TTL", "1")
+    monkeypatch.setenv("KTD_OPENROUTER_SUMMARY_CACHE_TTL", "1")
     summ.write_cached_label("model-a", "prompt text", "Prompt label")
     cached_file = next(summ.summary_cache_dir().glob("*.txt"))
     old_timestamp = time.time() - 10
@@ -342,9 +342,9 @@ def test_cache_expired_entry_is_ignored(monkeypatch):
 
 
 def test_summary_cache_dir_honors_override(tmp_path, monkeypatch):
-    """An explicit OPENROUTER_SUMMARY_CACHE_DIR should win over the default."""
+    """An explicit KTD_OPENROUTER_SUMMARY_CACHE_DIR should win over the default."""
     target = tmp_path / "explicit-cache"
-    monkeypatch.setenv("OPENROUTER_SUMMARY_CACHE_DIR", str(target))
+    monkeypatch.setenv("KTD_OPENROUTER_SUMMARY_CACHE_DIR", str(target))
     assert summ.summary_cache_dir() == target
 
 
@@ -356,8 +356,8 @@ def test_describe_json_routes_around_the_logged_primary_model_throttle(monkeypat
     print(f"monkeypatch={monkeypatch} capsys={capsys}", file=summ.sys.stderr)
     prompt = (ROOT / "tests" / "title_rate_limit_prompt.txt").read_text().strip()
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
-    monkeypatch.delenv("OPENROUTER_SUMMARY_MODEL", raising=False)
-    monkeypatch.delenv("CODEX_AGENT_PROJECT_PATH", raising=False)
+    monkeypatch.delenv("KTD_OPENROUTER_SUMMARY_MODEL", raising=False)
+    monkeypatch.delenv("ACC_PROJECT_PATH", raising=False)
     monkeypatch.setattr(summ, "store_project_feature_label", lambda *_args: None)
 
     def respond(req, timeout=None):

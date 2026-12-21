@@ -98,7 +98,7 @@ to write the key file and the Claude hook.
 
 For title summaries, OpenRouter tries `qwen/qwen4-35b-a3b` first and
 can route the same request to `qwen/qwen3.7-flash` if the primary model is
-rate limited or unavailable. Set `OPENROUTER_SUMMARY_MODEL` to a different model
+rate limited or unavailable. Set `KTD_OPENROUTER_SUMMARY_MODEL` to a different model
 ID to use that model alone. If title generation fails, the standalone command
 returns a raw-prompt title and ACC uses its neutral `Task` placeholder. Use
 `describe --json` to read the generation status alongside the title and label.
@@ -130,12 +130,12 @@ output return a non-zero status and print no commit subject.
 Linux Keyboard Workflows project prompts. It accepts one JSON request on stdin and
 prints `{status,text,detail}` JSON on stdout. It does not truncate the supplied
 prompts; its default output ceiling is 65,536 tokens, temperature is zero, and
-`OPENROUTER_GENERATE_TIMEOUT` controls its long-request timeout (600 seconds by
+`KTD_OPENROUTER_GENERATE_TIMEOUT` controls its long-request timeout (600 seconds by
 default). Provider failures are returned as structured statuses.
 
 Environment is read in this order:
 
-1. `OPENROUTER_ENV_FILE`
+1. `KTD_OPENROUTER_ENV_FILE`
 2. `~/.config/linux-kitty-terminal-description/openrouter.env` (mode 0600, holds `OPENROUTER_API_KEY`)
 3. this repository's `.env`
 4. `.env` next to the installed command
@@ -168,19 +168,27 @@ for the OpenRouter key and stores it in
 
 ### Environment variables
 
-| Variable | Default | Effect |
-| --- | --- | --- |
-| `OPENROUTER_API_KEY` | — | API key; lookup order above. |
-| `OPENROUTER_ENV_FILE` | — | First lookup location for the key. |
-| `OPENROUTER_ENDPOINT` | `https://openrouter.ai/api/v1/chat/completions` | API endpoint. |
-| `OPENROUTER_SUMMARY_MODEL` | `qwen/qwen4-35b-a3b` (fallback `qwen/qwen3.7-flash` for titles) | Title model. |
-| `OPENROUTER_COMMIT_MODEL` | same as summary model | Commit-subject model. |
-| `OPENROUTER_SUMMARY_TIMEOUT` | `8` s | Per-request timeout (non-positive/invalid → default). |
-| `OPENROUTER_GENERATE_TIMEOUT` | `600` s | Timeout for `generate-json` long requests. |
-| `OPENROUTER_SUMMARY_CACHE_TTL` | `21600` s (6 h); `<= 0` disables | Summary cache lifetime. |
-| `OPENROUTER_SUMMARY_CACHE_DIR` | `$STATE_DIR/summary-cache` | Summary cache directory. |
-| `KITTY_WINDOW_ID` | — | Kitty window the title applies to. |
-| `KITTY_TERMINAL_DESCRIPTION_LOG_DIR` / `_STATE_DIR` / `_SOURCE_ENV` | repo defaults | Log/state/source-env overrides. |
+Variables owned by this repo use the `KTD_` prefix. `OPENROUTER_API_KEY` and
+`KITTY_WINDOW_ID` are third-party product variables (OpenRouter / Kitty) and
+keep their upstream names.
+
+| Variable | Meaning | Default | Where read/written |
+| --- | --- | --- | --- |
+| `KTD_OPENROUTER_ENV_FILE` | First lookup location for the API key | _(unset)_ | `scripts/kitty_config.py`, `src/summary.rs` |
+| `OPENROUTER_API_KEY` | OpenRouter API key (third-party var, not renamed) | — | env-file lookup order above; written by `scripts/install_standalone.sh` (`install_env_file`) into `~/.config/linux-kitty-terminal-description/openrouter.env` (mode 0600) |
+| `KTD_OPENROUTER_SUMMARY_MODEL` | Title/summary model | `qwen/qwen4-35b-a3b` (fallback `qwen/qwen3.7-flash` for titles) | `scripts/kitty_config.py`, `scripts/kitty_terminal_description.py`, `src/summary.rs` |
+| `KTD_OPENROUTER_COMMIT_MODEL` | Commit-subject model | same as summary model | `scripts/kitty_terminal_description.py`, `src/summary.rs` |
+| `KTD_OPENROUTER_SUMMARY_TIMEOUT` | Per-request timeout (non-positive/invalid → default) | `8` s | `scripts/kitty_config.py` |
+| `KTD_OPENROUTER_GENERATE_TIMEOUT` | Timeout for `generate-json` long requests | `600` s | `scripts/kitty_config.py` |
+| `KTD_OPENROUTER_SUMMARY_CACHE_TTL` | Summary cache lifetime; `<= 0` disables | `21600` s (6 h) | `scripts/kitty_config.py`, `scripts/kitty_cache.py` |
+| `KTD_OPENROUTER_SUMMARY_CACHE_DIR` | Summary cache directory | `$STATE_DIR/summary-cache` | `scripts/kitty_cache.py` |
+| `KTD_LOG_DIR` | Log directory override | repo default | `scripts/logging_utils.py` |
+| `KTD_STATE_DIR` | State directory override | repo default | `scripts/kitty_config.py` |
+| `KTD_SOURCE_ENV` | Source `.env` for the standalone installer's key copy (Agent Command Center can hand over its own `.env`) | `$SCRIPT_DIR/.env` | `scripts/install_standalone.sh` (`install_env_file`) |
+| `KTD_RUST_BUILT` | Installer-internal flag: the Rust CLI was already built this run | _(unset)_ | `scripts/install_standalone.sh` (`kitty_setup_bin`) |
+| `ACC_PROJECT_PATH` | Project path supplied by Agent Command Center (`CODEX_AGENT_PROJECT_PATH`, cross-repo rename) | _(unset)_ | `scripts/kitty_terminal_description.py`, `src/main.rs`, `tests/cli.rs` |
+| `ACC_TERMINAL_DEVICE` | Terminal device supplied by Agent Command Center (`CODEX_AGENT_TERMINAL_DEVICE`, cross-repo rename) | _(unset)_ | `scripts/kitty_terminal_description.py` |
+| `KITTY_WINDOW_ID` | Kitty window the title applies to (third-party var, not renamed) | — | `scripts/kitty_titles.py` |
 
 The installer also appends `allow_remote_control yes` to
 `~/.config/kitty/kitty.conf` (idempotent) via the `kitty_remote_control`
@@ -242,10 +250,10 @@ or none, and **Enter** installs the selection. Optional components:
 | `codex_hook` | Codex prompt-title hook (via Agent Command Center tracker) | on |
 
 Runtime behaviour is further tunable through environment variables read by the
-CLI: `OPENROUTER_SUMMARY_MODEL`, `OPENROUTER_SUMMARY_TIMEOUT`,
-`OPENROUTER_SUMMARY_CACHE_TTL`, `OPENROUTER_SUMMARY_CACHE_DIR`, and
-`OPENROUTER_ENV_FILE`. `OPENROUTER_GENERATE_TIMEOUT` controls generic long-form
-requests. `OPENROUTER_COMMIT_MODEL` optionally selects the model used for
+CLI: `KTD_OPENROUTER_SUMMARY_MODEL`, `KTD_OPENROUTER_SUMMARY_TIMEOUT`,
+`KTD_OPENROUTER_SUMMARY_CACHE_TTL`, `KTD_OPENROUTER_SUMMARY_CACHE_DIR`, and
+`KTD_OPENROUTER_ENV_FILE`. `KTD_OPENROUTER_GENERATE_TIMEOUT` controls generic long-form
+requests. `KTD_OPENROUTER_COMMIT_MODEL` optionally selects the model used for
 commit subjects.
 
 

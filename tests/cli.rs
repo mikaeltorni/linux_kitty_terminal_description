@@ -13,10 +13,10 @@ fn isolated(command: &mut Command) {
     let home = std::env::temp_dir().join(format!("kitty-cli-{}", std::process::id()));
     let _ = fs::create_dir_all(&home);
     command.env("XDG_CONFIG_HOME", &home);
-    command.env("OPENROUTER_ENV_FILE", home.join("missing.env"));
-    command.env("KITTY_TERMINAL_DESCRIPTION_STATE_DIR", &home);
+    command.env("KTD_OPENROUTER_ENV_FILE", home.join("missing.env"));
+    command.env("KTD_STATE_DIR", &home);
     command.env_remove("OPENROUTER_API_KEY");
-    command.env_remove("CODEX_AGENT_PROJECT_PATH");
+    command.env_remove("ACC_PROJECT_PATH");
 }
 
 /// Verify offline title and metadata.
@@ -114,9 +114,9 @@ esac
         let mut command = Command::new(bin());
         isolated(&mut command);
         if let Some(model) = model {
-            command.env("OPENROUTER_SUMMARY_MODEL", model);
+            command.env("KTD_OPENROUTER_SUMMARY_MODEL", model);
         } else {
-            command.env_remove("OPENROUTER_SUMMARY_MODEL");
+            command.env_remove("KTD_OPENROUTER_SUMMARY_MODEL");
         }
         let output = command
             .env("PATH", std::env::join_paths(&paths).unwrap())

@@ -116,7 +116,7 @@ def test_installer_uses_overridable_source_env_and_key_only_copy():
     """The installer honors the consumer source-env override via key-only copy."""
     source = (ROOT / "scripts" / "install_standalone.sh").read_text(encoding="utf-8")
 
-    assert 'KITTY_TERMINAL_DESCRIPTION_SOURCE_ENV:-$SCRIPT_DIR/.env' in source
+    assert 'KTD_SOURCE_ENV:-$SCRIPT_DIR/.env' in source
     assert "openrouter_env.py" in source
     # The old whole-file copy (which would leak unrelated secrets) is gone.
     assert 'install -m 0600 "$source_env" "$target_env"' not in source

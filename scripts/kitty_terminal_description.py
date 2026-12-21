@@ -340,7 +340,7 @@ def summarize_prompt(prompt: str, *, model: str | None = None, key: str | None =
         result = SummaryResult(STATUS_SKIPPED, "", "empty prompt")
         print(result, file=sys.stderr)
         return result
-    override = model or os.environ.get("OPENROUTER_SUMMARY_MODEL", "").strip()
+    override = model or os.environ.get("KTD_OPENROUTER_SUMMARY_MODEL", "").strip()
     resolved_model = override or TITLE_MODEL
     cached_label = read_cached_label(resolved_model, cleaned_prompt)
     if cached_label:
@@ -401,7 +401,7 @@ def generate_commit_message(
         return SummaryResult(STATUS_SKIPPED, "", "empty diff")
     resolved_model = (
         model
-        or (os.environ.get("OPENROUTER_COMMIT_MODEL") or "").strip()
+        or (os.environ.get("KTD_OPENROUTER_COMMIT_MODEL") or "").strip()
         or DEFAULT_SUMMARY_MODEL
     )
     project = project_path or "(unknown repository)"
@@ -669,12 +669,12 @@ def cmd_claude_hook(_args: argparse.Namespace) -> int:
     if payload.get("hook_event_name") != "UserPromptSubmit":
         return 0
     prompt = user_prompt_from_payload(payload)
-    project_path = os.environ.get("CODEX_AGENT_PROJECT_PATH", "") or payload.get("cwd", "")
+    project_path = os.environ.get("ACC_PROJECT_PATH", "") or payload.get("cwd", "")
     if not prompt:
         logger.debug("cmd_claude_hook empty prompt; skipping")
         return 0
     item = describe_prompt(prompt, project_path)
-    terminal_device = os.environ.get("CODEX_AGENT_TERMINAL_DEVICE", "")
+    terminal_device = os.environ.get("ACC_TERMINAL_DEVICE", "")
     set_terminal_prompt_title(
         item["title"],
         kitty_window_id=os.environ.get("KITTY_WINDOW_ID", "") or None,
