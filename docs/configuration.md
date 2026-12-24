@@ -73,7 +73,7 @@ Every variable is optional. "Both" means the Rust command and the Python launche
 | `KTD_OPENROUTER_SUMMARY_CACHE_TTL` | `21600` seconds | Python | Cache lifetime; zero or less disables it |
 | `KTD_OPENROUTER_SUMMARY_CACHE_DIR` | `summary-cache` in the state directory | Python | Cache location |
 | `KTD_STATE_DIR` | `~/.local/state/linux-kitty-terminal-description` | Python | State directory |
-| `KTD_LOG_DIR` | `log` in the project checkout | Python | Log directory |
+| `KTD_LOG_DIR` | `~/.local/.log` for the installed launcher; `.log` in the checkout when run from there | Python | Log directory |
 | `KTD_SOURCE_ENV` | `.env` in the checkout | Installer | File the installer copies the key from |
 | `XDG_CONFIG_HOME` | `~/.config` | Both | Base directory for the key file lookup |
 | `KITTY_WINDOW_ID` | set by Kitty | Python | Window to rename |
@@ -81,6 +81,13 @@ Every variable is optional. "Both" means the Rust command and the Python launche
 | `ACC_TERMINAL_DEVICE` | unset | Python | Terminal device supplied by Agent Command Center |
 
 `KTD_RUST_BUILT` is internal to the installer.
+
+### Keep a setting
+
+The installer does not save these variables. Add a line such as
+`export KTD_OPENROUTER_COMMIT_MODEL=google/gemini-2.5-flash-lite` to `~/.bashrc`,
+open a new terminal and start Claude Code from it, so its hook gets the setting too.
+Keep the OpenRouter key in `openrouter.env` instead, where only your user can read it.
 
 ### OpenRouter key lookup order
 
@@ -119,3 +126,34 @@ Run these from the checkout. The installer checks component IDs and options befo
 In the menu, use the arrow keys to move, Space to select, Enter to apply and `q` or Escape to cancel. `a` selects all and `n` selects none. For installed components, `r` marks a reapply and `u` marks a removal. Cancelling changes nothing.
 
 The installer records completed actions under `${XDG_STATE_HOME:-~/.local/state}/isc/receipts/`. `codex_hook` has nothing to remove: uninstalling it clears only its record, and `--detect` keeps reporting it as installed while Codex is present.
+
+### Installer logs
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `ISC_LOG_DIR` | `.log` in this checkout | Folder for the installer log |
+| `ISC_LOG_NAME` | `installer_components.log` | Log file name |
+| `ISC_LOG_LEVEL` | `debug` | Least important message to log: `verbose`, `debug`, `info`, `warn` or `error` |
+
+### Remove everything
+
+Remove the components first. This deletes your saved OpenRouter key and takes the
+setting out of `kitty.conf` and the hook out of Claude Code:
+
+```bash
+bash install.sh --uninstall env_file,kitty_remote_control,claude_hook,codex_hook
+```
+
+Then delete the command and its files. The Python launcher keeps its files next to
+the command:
+
+```bash
+cd ~/.local/bin
+rm -f kitty-terminal-description title_prompt.txt logging_utils.py \
+  kitty_config.py kitty_labels.py kitty_titles.py kitty_cache.py kitty_openrouter.py
+rm -rf ~/.local/state/linux-kitty-terminal-description
+```
+
+Check that no other program of yours uses a file with one of these names before
+deleting it. Restart Kitty and Claude Code to finish. Running the installer again,
+even for one component, puts the command back.

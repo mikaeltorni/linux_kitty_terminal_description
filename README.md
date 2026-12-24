@@ -111,7 +111,9 @@ Every command, argument and exit code is in the [subcommand reference](docs/conf
 
 ## Configuration and environment variables
 
-All variables are optional.
+All variables are optional. Set one before a command, for example
+`KTD_OPENROUTER_SUMMARY_MODEL=google/gemini-2.5-flash-lite kitty-terminal-description title ...`,
+or see [keep a setting](docs/configuration.md#keep-a-setting) to make it permanent.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -147,6 +149,18 @@ Yes. Pipe a unified diff to `commit-message`. It prints one checked subject line
 ### Why does my Kitty tab title not change?
 
 Check that `allow_remote_control yes` is in `kitty.conf`, then restart Kitty. If you installed with `cargo` available, you have the Rust command, which does not rename tabs. The [launcher comparison](docs/configuration.md#rust-command-and-python-launcher) explains how to switch.
+
+### Why is the `kitty-terminal-description` command not found?
+
+Add `~/.local/bin` to your `PATH`, for example with `export PATH="$HOME/.local/bin:$PATH"` in `~/.bashrc`, then open a new terminal.
+
+### How do I change my OpenRouter key?
+
+Edit `OPENROUTER_API_KEY=` in `~/.config/linux-kitty-terminal-description/openrouter.env`. Running the installer again keeps the key already saved there, unless the checkout has a `.env` file with a key.
+
+### How do I remove everything?
+
+Follow [remove everything](docs/configuration.md#remove-everything). Uninstalling components keeps the command itself.
 
 ## Related projects
 
