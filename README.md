@@ -28,12 +28,13 @@ It is a title generator, not a terminal emulator, a Kitty theme, or a coding age
 | Need | Details |
 | --- | --- |
 | Operating system | Tested on Ubuntu 24.04.5 LTS (x86_64) with Kitty and tmux |
-| Python | 3.12 or newer |
+| `curl` | Used for OpenRouter requests, and for the install when Rust is missing |
 | Kitty | A running Kitty window, for tab titles |
 | OpenRouter API key | Optional; without it titles use the raw prompt |
 | Claude Code | Optional; needed only for the Claude Code hook |
 | Linux Agent Command Center | Optional; needed only for Codex prompt titles |
-| Rust `cargo` and `curl` | Optional; used by the compiled command described below |
+| Rust `cargo` and a C compiler | Optional; without them the installer downloads a temporary Rust toolchain and deletes it after the build |
+| Python 3 | Optional; needed only for the installer options `--config` and `--export-selection` |
 
 The installer needs no `sudo` and no private repository.
 
@@ -52,7 +53,7 @@ A menu opens in a terminal. For an install without the menu, run `bash install.s
 - adds `allow_remote_control yes` to `~/.config/kitty/kitty.conf`, which lets programs rename tabs
 - adds a `UserPromptSubmit` hook to `~/.claude/settings.json` when Claude Code is present
 
-**Choose the launcher.** If `cargo` is available, the installer builds a compiled Rust command. Otherwise it installs the Python launcher. Only the Python launcher renames the Kitty tab itself; the Rust command prints titles for another program, such as Agent Command Center, to apply. See the [launcher comparison](docs/configuration.md#rust-command-and-python-launcher).
+The installer compiles the command on your machine, which takes about a minute. See [how the command is built](docs/configuration.md#how-the-command-is-built).
 
 ### Inspect the installer components
 
@@ -136,7 +137,7 @@ The title falls back to the original prompt. This covers a missing key, a networ
 
 ### Can I use the Claude Code hook on its own?
 
-Yes, it does not need Agent Command Center. To have the hook rename the tab, use the Python launcher; the Rust command's hook generates a title but does not apply it. Codex prompt titles do need Agent Command Center.
+Yes, it does not need Agent Command Center. The hook renames the Kitty tab itself. Codex prompt titles do need Agent Command Center.
 
 ### Where is the OpenRouter API key stored?
 
@@ -148,7 +149,7 @@ Yes. Pipe a unified diff to `commit-message`. It prints one checked subject line
 
 ### Why does my Kitty tab title not change?
 
-Check that `allow_remote_control yes` is in `kitty.conf`, then restart Kitty. If you installed with `cargo` available, you have the Rust command, which does not rename tabs. The [launcher comparison](docs/configuration.md#rust-command-and-python-launcher) explains how to switch.
+Check that `allow_remote_control yes` is in `kitty.conf`, then restart Kitty. If you installed an older version, run the installer again: its compiled command did not rename tabs.
 
 ### Why is the `kitty-terminal-description` command not found?
 

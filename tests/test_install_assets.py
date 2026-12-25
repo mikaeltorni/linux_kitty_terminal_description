@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Structural and blank-install tests for installer assets."""
 
+import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -9,17 +11,101 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_installer_is_sudo_free_and_installs_cli():
-    """The installer should install the CLI and use the shared (sudo-free) helpers."""
-    source = (ROOT / "scripts" / "install_standalone.sh").read_text(encoding="utf-8")
+def run_installer(home, *arguments, **variables):
+    """Run the installer against an isolated home.
 
-    assert 'install -D -m 0755 "$SCRIPT_DIR/scripts/kitty_terminal_description.py"' in source
-    assert 'install -D -m 0644 "$SCRIPT_DIR/scripts/logging_utils.py"' in source
-    # The sudo-free run_as_target now comes from the framework's
-    # installer_helpers.sh (loaded via isc_load_helpers); no vendored copy here.
-    assert "isc_load_helpers" in source
-    assert "run_as_target() {" not in source
-    assert "apt-get" not in source
+    Parameters: home - target home; arguments - installer arguments; variables - extra environment.
+    Returns: the completed process.
+    """
+    print(f"home={home} arguments={arguments} variables={sorted(variables)}")
+    env = {
+        **os.environ,
+        "TARGET_HOME": str(home),
+        "XDG_STATE_HOME": str(home.parent / "state"),
+        "ISC_HOTKEY_INTERACTIVE": "0",
+        **variables,
+    }
+    result = subprocess.run(
+        ["bash", str(ROOT / "install.sh"), *arguments],
+        capture_output=True,
+        text=True,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        timeout=600,
+    )
+    print(f"returncode={result.returncode}")
+    return result
+
+
+def test_components_install_and_uninstall_without_losing_user_settings(tmp_path):
+    """Install every file-based component, then restore the user's own files.
+
+    Parameters: tmp_path - isolated directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    home = tmp_path / "home"
+    kitty = home / ".config/kitty/kitty.conf"
+    claude = home / ".claude/settings.json"
+    key_file = home / ".config/linux-kitty-terminal-description/openrouter.env"
+    bin_dir = home / ".local/bin"
+    for folder in (kitty.parent, claude.parent, bin_dir):
+        folder.mkdir(parents=True)
+    kitty.write_text("font_size 12\n")
+    original = {"model": "x", "hooks": {"UserPromptSubmit": [
+        {"matcher": "", "hooks": [{"type": "command", "command": "echo keep"}]}]}}
+    claude.write_text(json.dumps(original))
+    for name in ("kitty_config.py", "title_prompt.txt", "logging_utils.py"):
+        (bin_dir / name).write_text("old launcher")
+    source = tmp_path / "source.env"
+    source.write_text("OTHER=private\nexport OPENROUTER_API_KEY=sk-installer-secret\n")
+    components = "env_file,kitty_remote_control,claude_hook"
+
+    for _ in range(2):
+        result = run_installer(home, "--reconfigure", components,
+                               KTD_SOURCE_ENV=str(source), OPENROUTER_API_KEY="sk-shell-secret")
+        assert result.returncode == 0, result.stderr
+        assert "-secret" not in result.stdout + result.stderr
+        assert "sk-installer-secret" in key_file.read_text()
+        assert "OTHER" not in key_file.read_text()
+        assert key_file.stat().st_mode & 0o777 == 0o600
+        assert kitty.read_text().count("\nallow_remote_control yes\n") == 1
+        assert claude.read_text().count("kitty-terminal-description claude-hook") == 1
+        # logging_utils.py is a common name, so another project may own it.
+        assert {path.name for path in bin_dir.iterdir()} == {"kitty-terminal-description", "logging_utils.py"}
+
+    result = run_installer(home, "--uninstall", components)
+    assert result.returncode == 0, result.stderr
+    assert not key_file.parent.exists()
+    assert kitty.read_text() == "font_size 12\n"
+    assert json.loads(claude.read_text()) == original
+    print(None)
+
+
+def test_failed_build_stops_the_install(tmp_path):
+    """A machine that cannot build must fail clearly and install nothing.
+
+    Parameters: tmp_path - isolated directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    checkout = tmp_path / "checkout"
+    shutil.copytree(ROOT, checkout, ignore=shutil.ignore_patterns("target", ".git", ".venv"))
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name in ("cargo", "curl"):
+        (tools / name).write_text("#!/bin/sh\nexit 7\n")
+        (tools / name).chmod(0o755)
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {**os.environ, "PATH": f"{tools}:/usr/bin:/bin", "TARGET_HOME": str(home), "XDG_STATE_HOME": str(tmp_path / "state")}
+    result = subprocess.run(["bash", str(checkout / "install.sh"), "--select", ""],
+                            env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    assert result.returncode != 0
+    assert "could not build kitty-terminal-description" in result.stdout + result.stderr
+    assert not (home / ".local/bin/kitty-terminal-description").exists()
+    assert not list((checkout / "target").glob("rust.*"))
+    print(None)
 
 
 def test_codex_hook_component_has_detect_function():
@@ -43,32 +129,12 @@ def test_codex_hook_component_has_detect_function():
     assert "command -v codex" in detect_body
 
 
-def test_installer_configures_claude_but_not_kilo():
-    """Standalone setup should wire Claude and intentionally ignore Kilo."""
-    source = (ROOT / "scripts" / "install_standalone.sh").read_text(encoding="utf-8")
-
-    assert "UserPromptSubmit" in source
-    assert "kitty-terminal-description claude-hook" in source
-    assert "claude_hook_config.py" in source
-    assert "python3 - <<'PY'" not in source
-    assert "kilo" not in source.lower()
-
-
 def test_env_and_logs_are_ignored():
     """Secrets and runtime logs must stay out of git."""
     ignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
 
     assert ".env" in ignore
     assert ".log/" in ignore
-
-
-def test_installer_reports_idempotent_component_actions():
-    """Installer component branches should explain installs, skips, and no-ops."""
-    source = (ROOT / "scripts" / "install_standalone.sh").read_text(encoding="utf-8")
-
-    assert "Installed kitty-terminal-description CLI" in source
-    assert "OpenRouter env file already exists" in source
-    assert "Kitty remote control already enabled" in source
 
 
 def test_core_cli_uses_the_validated_runtime_hook():
@@ -127,26 +193,12 @@ def test_blank_selection_still_installs_the_core_cli(tmp_path):
     """End-to-end: `--select ''` installs no component but yields a working core."""
     fake_home = tmp_path / "home"
     fake_home.mkdir()
-    env = {
-        **os.environ,
-        "TARGET_HOME": str(fake_home),
-        "XDG_STATE_HOME": str(tmp_path / "state"),
-        "ISC_HOTKEY_INTERACTIVE": "0",
-    }
-    result = subprocess.run(
-        ["bash", str(ROOT / "install.sh"), "--select", ""],
-        capture_output=True,
-        text=True,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        timeout=300,
-    )
+    result = run_installer(fake_home, "--select", "")
 
     assert result.returncode == 0, result.stderr
     cli = fake_home / ".local" / "bin" / "kitty-terminal-description"
     assert cli.is_file(), result.stderr
     assert os.access(cli, os.X_OK)
-    assert (fake_home / ".local" / "bin" / "logging_utils.py").is_file()
     # Nothing optional may be installed by a blank selection.
     assert not (fake_home / ".config" / "linux-kitty-terminal-description").exists()
 

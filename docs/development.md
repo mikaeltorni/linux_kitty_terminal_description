@@ -8,7 +8,7 @@ Developer notes for [Linux Kitty Terminal Description](../README.md). User setti
 cargo test
 uv sync --extra test
 uv run pytest
-bash -n install.sh scripts/install_standalone.sh
+bash -n install.sh scripts/install_standalone.sh scripts/build_cli.sh
 ```
 
 [uv](https://docs.astral.sh/uv/) resolves Python dependencies with a 24-hour release delay (`exclude-newer`) and verifies hashes. Do not use plain `pip install` for this project.
@@ -19,19 +19,20 @@ bash -n install.sh scripts/install_standalone.sh
 
 | File | Responsibility |
 | --- | --- |
-| `src/main.rs` | Rust command parsing |
-| `src/summary.rs` | OpenRouter requests, models and key lookup |
+| `src/main.rs` | Command parsing |
+| `src/summary.rs` | Titles, commit subjects and text generation |
+| `src/openrouter.rs` | OpenRouter requests, failures and key lookup |
+| `src/title_prompt.txt` | Instructions for the title model |
 | `src/title.rs`, `src/label.rs` | Title composition and label cleaning |
+| `src/terminal.rs` | Kitty tab and terminal titles |
+| `src/cache.rs` | Summary and label cache |
+| `src/settings.rs` | Environment variables |
 | `src/envfile.rs`, `src/hookcfg.rs` | Key file and Claude Code hook editing |
-| `scripts/kitty_terminal_description.py` | Python launcher; re-exports the public names |
-| `scripts/kitty_config.py` | Constants and environment variables |
-| `scripts/kitty_labels.py` | Model output cleaning and parsing |
-| `scripts/kitty_titles.py` | Title composition and terminal title writing |
-| `scripts/kitty_cache.py` | Summary and label cache |
-| `scripts/kitty_openrouter.py` | OpenRouter requests and responses |
+| `scripts/install_standalone.sh` | Installer steps |
+| `scripts/build_cli.sh` | Builds the command, with a temporary Rust when needed |
 | `installer/components.sh` | Installer component list |
 
-The installer copies the Python modules next to the launcher. The orchestration functions stay in the launcher so callers can patch its attributes.
+The remaining Python files are tests that run the installer and the command from outside.
 
 ## Relationship to Agent Command Center
 

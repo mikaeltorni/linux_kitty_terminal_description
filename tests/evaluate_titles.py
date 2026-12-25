@@ -47,11 +47,8 @@ out = Path(tempfile.mkdtemp(prefix="title-eval-"))
 print(out, flush=True)
 wrapper = out / "curl"
 wrapper.write_text("""#!/bin/sh
-for arg in "$@"; do
-    if [ "$previous" = --data-binary ]; then printf %s "$arg" > "$CASE/request"; fi
-    previous=$arg
-done
-"$REAL_CURL" "$@" > "$CASE/raw"
+cat > "$CASE/request"
+"$REAL_CURL" "$@" < "$CASE/request" > "$CASE/raw"
 status=$?
 echo "$status" > "$CASE/exit"
 cat "$CASE/raw"

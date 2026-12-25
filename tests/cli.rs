@@ -15,6 +15,7 @@ fn isolated(command: &mut Command) {
     command.env("XDG_CONFIG_HOME", &home);
     command.env("KTD_OPENROUTER_ENV_FILE", home.join("missing.env"));
     command.env("KTD_STATE_DIR", &home);
+    command.env("KTD_OPENROUTER_SUMMARY_CACHE_TTL", "0");
     command.env_remove("OPENROUTER_API_KEY");
     command.env_remove("ACC_PROJECT_PATH");
 }
@@ -81,8 +82,7 @@ fn describe_routes_around_the_logged_primary_model_throttle() {
     let curl = dir.join("curl");
     // Simulate OpenRouter routing the same request to a healthy fallback.
     fs::write(&curl, r#"#!/bin/sh
-while [ "$#" -gt 1 ] && [ "$1" != "--data-binary" ]; do shift; done
-case "$2" in
+case "$(cat)" in
     *'"model":"openai/gpt-4.1-nano"'*)
         printf '%s\n200' '{"choices":[{"message":{"content":"Pinned title model"}}]}'
         ;;
@@ -107,7 +107,7 @@ esac
             "Pinned title model", "Pinned title model · Demo",
         ),
         (
-            None, "Fix the queue race", "error",
+            None, "Fix the queue race", "rate_limited",
             "", "Fix the queue race · Demo",
         ),
     ] {
@@ -232,8 +232,7 @@ fn describe_quotes_user_message_and_uses_zero_temperature() {
     let curl = dir.join("curl");
     let body_file = dir.join("body.json");
     fs::write(&curl, format!(r#"#!/bin/sh
-while [ "$#" -gt 1 ] && [ "$1" != "--data-binary" ]; do shift; done
-printf '%s' "$2" > {body}
+cat > {body}
 printf '%s\n200' '{{"choices":[{{"message":{{"content":"bugfix|Fix review queue stuck"}}}}]}}'
 "#, body = body_file.display())).unwrap();
     fs::set_permissions(&curl, fs::Permissions::from_mode(0o700)).unwrap();

@@ -1,7 +1,7 @@
 [project]
 name = "linux-kitty-terminal-description"
 version = "0.1.0"
-description = "Kitty terminal title generation for Codex and Claude prompts."
+description = "Installer tests for the Rust kitty-terminal-description command."
 requires-python = ">=3.12"
 dependencies = []
 
@@ -10,17 +10,11 @@ test = [
     "pytest>=9.0.3",
 ]
 
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
-
-[tool.hatch.build.targets.wheel]
-only-include = ["scripts"]
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
 [tool.uv]
+package = false
 # Supply-chain protection: ignore package releases published in the last 24 hours.
 exclude-newer = "24 hours"
 

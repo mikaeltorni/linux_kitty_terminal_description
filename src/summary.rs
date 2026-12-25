@@ -1,14 +1,11 @@
 //! Prompt summaries. A missing key keeps the raw title and does not call the network.
 
+use crate::cache;
 use crate::label::clean_label;
-use crate::title::{clean_title_prompt, prompt_title};
+use crate::openrouter::{request_chat, Generated};
+use crate::settings;
+use crate::title::{clean_title_prompt, human_project_name, prompt_title};
 use std::env;
-use std::fs;
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
-use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 const DEFAULT_SUMMARY_MODEL: &str = "google/gemini-2.5-flash-lite";
 const TITLE_MODEL: &str = "qwen/qwen4-35b-a3b";
@@ -50,11 +47,6 @@ pub fn describe_prompt(prompt: &str, project_path: &str) -> Described {
         eprintln!("status={} label={:?}", result.status, result.label);
         return result;
     }
-    if api_key().is_empty() {
-        let result = Described { category: String::new(), status: "no_key".into(), label: String::new(), title: fallback, detail: "no OPENROUTER_API_KEY".into() };
-        eprintln!("status={} label={:?}", result.status, result.label);
-        return result;
-    }
     let generated = request_summary(&task);
     if generated.status == "ok" {
         let (category, label) = parse_task(&generated.label);
@@ -63,6 +55,7 @@ pub fn describe_prompt(prompt: &str, project_path: &str) -> Described {
             eprintln!("status={} label={:?}", result.status, result.label);
             return result;
         }
+        cache::write_feature(project_path, &label);
         let result = Described { category, status: "ok".into(), title: prompt_title(&label, project_path), label, detail: generated.detail };
         eprintln!("status={} label={:?}", result.status, result.label);
         return result;
@@ -72,18 +65,11 @@ pub fn describe_prompt(prompt: &str, project_path: &str) -> Described {
     result
 }
 
-#[derive(Debug)]
-pub struct Generated {
-    pub status: String,
-    pub label: String,
-    pub detail: String,
-}
-
 /// Generate and validate a conventional commit subject.
 /// Parameters: diff - Git diff; project_path - repository path.
 /// Returns: generated subject or failure.
 pub fn commit_subject(diff: &str, project_path: &str) -> Generated {
-    eprintln!("diff={diff} project_path={project_path}");
+    eprintln!("diff_len={} project_path={project_path}", diff.len());
     let cleaned = diff.trim();
     if cleaned.is_empty() {
         let result = Generated { status: "skipped".into(), label: String::new(), detail: "empty diff".into() };
@@ -100,6 +86,7 @@ pub fn commit_subject(diff: &str, project_path: &str) -> Generated {
         &[&model],
         80,
         0.1,
+        settings::request_timeout(),
     );
     if generated.status != "ok" {
         let result = generated;
@@ -118,11 +105,11 @@ pub fn commit_subject(diff: &str, project_path: &str) -> Generated {
 }
 
 /// Generate text with one model.
-/// Parameters: system_prompt - instructions; user_prompt - input text; max_tokens - output limit.
+/// Parameters: system_prompt - instructions; user_prompt - input text; model - model ID, or empty for the configured one; max_tokens - output limit; temperature - sampling temperature.
 /// Returns: model content or failure.
-pub fn generate_text(system_prompt: &str, user_prompt: &str, max_tokens: i64) -> Generated {
+pub fn generate_text(system_prompt: &str, user_prompt: &str, model: &str, max_tokens: i64, temperature: f64) -> Generated {
     // Log prompt lengths only: full prompts may contain private text.
-    eprintln!("system_prompt_len={} user_prompt_len={} max_tokens={max_tokens}", system_prompt.len(), user_prompt.len());
+    eprintln!("system_prompt_len={} user_prompt_len={} model={model} max_tokens={max_tokens} temperature={temperature}", system_prompt.len(), user_prompt.len());
     let system = system_prompt.trim();
     let user = user_prompt.trim();
     if system.is_empty() || user.is_empty() {
@@ -135,8 +122,9 @@ pub fn generate_text(system_prompt: &str, user_prompt: &str, max_tokens: i64) ->
         eprintln!("{result:?}");
         return result;
     }
-    let result = request_chat(system, user, &[&summary_model()], max_tokens, 0.0);
-    eprintln!("{result:?}");
+    let model = if model.trim().is_empty() { summary_model() } else { model.trim().to_string() };
+    let result = request_chat(system, user, &[&model], max_tokens, temperature, settings::generate_timeout());
+    eprintln!("status={} label_len={}", result.status, result.label.len());
     result
 }
 
@@ -165,180 +153,53 @@ fn format_summary_input(prompt: &str) -> String {
 
 /// Request a title using the default model and its backup, or the configured model.
 /// Parameters: prompt - normalized task text.
-/// Returns: the generated label or provider failure.
+/// Returns: the cached or generated answer, or the provider failure.
 fn request_summary(prompt: &str) -> Generated {
     eprintln!("prompt_len={}", prompt.len());
     let model = env::var("KTD_OPENROUTER_SUMMARY_MODEL").unwrap_or_default();
     let model = model.trim();
-    let models = if model.is_empty() {
-        vec![TITLE_MODEL, TITLE_FALLBACK_MODEL]
-    } else {
-        vec![model]
-    };
-    let user_input = format_summary_input(prompt);
-    let result = request_chat(
-        include_str!("../scripts/title_prompt.txt").trim(),
-        &user_input,
-        &models,
-        40,
-        0.0,
-    );
+    let models = if model.is_empty() { vec![TITLE_MODEL, TITLE_FALLBACK_MODEL] } else { vec![model] };
+    if let Some(label) = cache::read_summary(models[0], prompt) {
+        let result = Generated { status: "ok".into(), label, detail: "cache".into() };
+        eprintln!("{result:?}");
+        return result;
+    }
+    let system_prompt = include_str!("title_prompt.txt").trim();
+    let result = request_chat(system_prompt, &format_summary_input(prompt), &models, 40, 0.0, settings::request_timeout());
+    // An answer without a usable label is requested again next time.
+    if result.status == "ok" && !parse_task(&result.label).1.is_empty() {
+        cache::write_summary(models[0], prompt, &result.label);
+    }
     eprintln!("{result:?}");
     result
 }
 
-/// Write one curl config file carrying a header line to a fresh mode-0600 file.
-/// Parameters: header - the complete header line, e.g. "Authorization: Bearer ...".
-/// Returns: the config file path, or None when no file could be created.
-fn write_curl_config(header: &str) -> Option<PathBuf> {
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let escaped = header.replace('\\', "\\\\").replace('"', "\\\"");
-    let content = format!("header = \"{escaped}\"\n");
-    for _ in 0..64 {
-        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = env::temp_dir().join(format!("kitty-openrouter-curl-{}-{id}.conf", std::process::id()));
-        // create_new + mode 0600: the secret file never exists group/other-readable.
-        let opened = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path);
-        match opened {
-            Ok(mut file) => {
-                if file.write_all(content.as_bytes()).is_err() {
-                    let _ = fs::remove_file(&path);
-                    continue;
-                }
-                return Some(path);
-            }
-            Err(_) => continue,
-        }
-    }
-    None
-}
-
-/// Submit a chat request using the supplied routing order.
-/// Parameters: system_prompt - model instructions; user_prompt - input text; models - nonempty ordered model IDs; max_tokens - output limit; temperature - sampling temperature.
-/// Returns: response content or a structured failure.
-fn request_chat(system_prompt: &str, user_prompt: &str, models: &[&str], max_tokens: i64, temperature: f64) -> Generated {
-    // Log prompt lengths only: full prompts may contain private text.
-    eprintln!("system_prompt_len={} user_prompt_len={} models={models:?} max_tokens={max_tokens} temperature={temperature}", system_prompt.len(), user_prompt.len());
-    let key = api_key();
-    if key.is_empty() {
-        let result = Generated { status: "no_key".into(), label: String::new(), detail: "no OPENROUTER_API_KEY".into() };
-        eprintln!("{result:?}");
-        return result;
-    }
-    let mut body = serde_json::json!({
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
-        ],
-        "max_tokens": max_tokens,
-        "temperature": temperature,
-        "reasoning": {"enabled": false}
+/// Announce the latest labelled work of a project.
+/// Parameters: project_name - display name, or empty to derive it; project_path - project used as the label key.
+/// Returns: the message, or None when no recent label is stored.
+pub fn completion_message(project_name: &str, project_path: &str) -> Option<String> {
+    eprintln!("project_name={project_name} project_path={project_path}");
+    let result = cache::read_feature(project_path).map(|label| {
+        let name = match (project_name.trim(), project_path.trim()) {
+            ("", "") => "this project".to_string(),
+            ("", path) => human_project_name(path),
+            (name, _) => name.to_string(),
+        };
+        format!("Project {name} done with {label}")
     });
-    if let [model] = models {
-        body["model"] = serde_json::json!(model);
-    } else {
-        body["models"] = serde_json::json!(models);
-    }
-    let body = body.to_string();
-    // The API key must never appear in curl's argv: /proc/<pid>/cmdline is
-    // world-readable. Hand curl a fresh mode-0600 config file via --config and
-    // remove it as soon as the request finishes.
-    let Some(config_path) = write_curl_config(&format!("Authorization: Bearer {key}")) else {
-        let result = Generated { status: "error".into(), label: String::new(), detail: "could not create curl config file".into() };
-        eprintln!("{result:?}");
-        return result;
-    };
-    let mut child = Command::new("curl");
-    child.args(["-sS", "-m", "8", "-X", "POST", "https://openrouter.ai/api/v1/chat/completions", "--config", config_path.to_str().unwrap_or_default(), "-H", "Content-Type: application/json", "-H", "HTTP-Referer: https://github.com/mikaeltorni/linux_kitty_terminal_description", "-H", "X-Title: Linux Kitty Terminal Description", "--data-binary", &body, "-w", "\n%{http_code}"]);
-    let output = child.output();
-    let _ = fs::remove_file(&config_path);
-    let Ok(output) = output else {
-        let result = Generated { status: "error".into(), label: String::new(), detail: "request failed: curl".into() };
-        eprintln!("{result:?}");
-        return result;
-    };
-    let text = String::from_utf8_lossy(&output.stdout).to_string();
-    let (payload, code) = text.rsplit_once('\n').unwrap_or((text.as_str(), ""));
-    if code != "200" {
-        let result = Generated { status: "error".into(), label: String::new(), detail: format!("HTTP {code}: {}", &payload.chars().take(200).collect::<String>()) };
-        eprintln!("{result:?}");
-        return result;
-    }
-    let Ok(parsed) = serde_json::from_str::<serde_json::Value>(payload) else {
-        let result = Generated { status: "error".into(), label: String::new(), detail: "bad response".into() };
-        eprintln!("{result:?}");
-        return result;
-    };
-    let content = parsed.pointer("/choices/0/message/content").and_then(|value| value.as_str()).unwrap_or("").to_string();
-    if content.trim().is_empty() {
-        let result = Generated { status: "error".into(), label: String::new(), detail: "empty response".into() };
-        eprintln!("{result:?}");
-        return result;
-    }
-    let result = Generated { status: "ok".into(), label: content, detail: String::new() };
     eprintln!("{result:?}");
     result
 }
 
+/// Validate a generated commit subject.
+/// Parameters: text - model answer.
+/// Returns: the first line when it is a conventional subject, otherwise an empty string.
 fn clean_commit_subject(text: &str) -> String {
     let cleaned = text.replace('\r', "");
     let first = cleaned.lines().next().unwrap_or("").trim().trim_matches('"').trim_matches('\'').trim_matches('`');
     let first = first.strip_suffix('.').unwrap_or(first);
     let pattern = regex::Regex::new(r"^(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\([a-zA-Z0-9._/-]+\))?!?: .{1,100}$").expect("subject");
     if pattern.is_match(first) { first.to_string() } else { String::new() }
-}
-
-pub fn api_key() -> String {
-    if let Some(key) = nonempty(&env::var("OPENROUTER_API_KEY").unwrap_or_default()) {
-        return key;
-    }
-    for path in env_files() {
-        if let Some(key) = key_in_file(&path) {
-            return key;
-        }
-    }
-    String::new()
-}
-
-fn env_files() -> Vec<PathBuf> {
-    let mut paths = Vec::new();
-    if let Some(path) = nonempty(&env::var("KTD_OPENROUTER_ENV_FILE").unwrap_or_default()) {
-        paths.push(PathBuf::from(path));
-    }
-    let config = env::var("XDG_CONFIG_HOME").ok().filter(|value| !value.trim().is_empty()).map(PathBuf::from).or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")));
-    if let Some(config) = config {
-        paths.push(config.join("linux-kitty-terminal-description/openrouter.env"));
-    }
-    if let Ok(exe) = env::current_exe() {
-        if let Some(parent) = exe.parent() {
-            paths.push(parent.join(".env"));
-            if let Some(grand) = parent.parent() {
-                paths.push(grand.join(".env"));
-            }
-        }
-    }
-    paths
-}
-
-fn key_in_file(path: &Path) -> Option<String> {
-    let text = fs::read_to_string(path).ok()?;
-    for raw in text.lines() {
-        let line = raw.trim();
-        if line.is_empty() || line.starts_with('#') || !line.contains('=') {
-            continue;
-        }
-        let (mut key, value) = line.split_once('=').unwrap();
-        key = key.trim().strip_prefix("export ").unwrap_or(key.trim());
-        if key == "OPENROUTER_API_KEY" {
-            return nonempty(value.trim().trim_matches('"').trim_matches('\''));
-        }
-    }
-    None
-}
-
-fn nonempty(value: &str) -> Option<String> {
-    let text = value.trim();
-    if text.is_empty() { None } else { Some(text.to_string()) }
 }
 
 pub fn py_json(value: &str) -> String {
