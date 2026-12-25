@@ -1,6 +1,8 @@
 mod envfile;
 mod hookcfg;
 mod label;
+mod openrouter;
+mod settings;
 mod summary;
 mod title;
 
@@ -117,7 +119,9 @@ fn generate_json() -> Result<u8, String> {
     let system = payload.get("system_prompt").and_then(|value| value.as_str()).unwrap_or("").trim();
     let user = payload.get("user_prompt").and_then(|value| value.as_str()).unwrap_or("").trim();
     let max_tokens = payload.get("max_tokens").and_then(|value| value.as_i64()).unwrap_or(65_536);
-    let result = summary::generate_text(system, user, max_tokens);
+    let model = payload.get("model").and_then(|value| value.as_str()).unwrap_or("");
+    let temperature = payload.get("temperature").and_then(|value| value.as_f64()).unwrap_or(0.0);
+    let result = summary::generate_text(system, user, model, max_tokens, temperature);
     println!("{{\"detail\": {}, \"status\": {}, \"text\": {}}}", summary::py_json(&result.detail), summary::py_json(&result.status), summary::py_json(&result.label));
     Ok(0)
 }
