@@ -5,6 +5,7 @@ mod label;
 mod openrouter;
 mod settings;
 mod summary;
+mod terminal;
 mod title;
 
 use std::env;
@@ -88,6 +89,9 @@ fn title_command(args: &[String]) -> Result<u8, String> {
     let prompt = required(args, "--prompt")?;
     let project = flag(args, "--project-path");
     let item = summary::describe_prompt(&prompt, &project);
+    let window = flag(args, "--kitty-window-id");
+    let window = if window.is_empty() { variable("KITTY_WINDOW_ID") } else { window };
+    terminal::set_title(&item.title, &window, &flag(args, "--terminal-device"));
     if has_flag(args, "--print-title") {
         println!("{}", item.title);
     }
@@ -145,12 +149,32 @@ fn claude_hook() -> Result<u8, String> {
     }
     let project = env::var("ACC_PROJECT_PATH").unwrap_or_default();
     let project = if project.trim().is_empty() { payload.get("cwd").and_then(|value| value.as_str()).unwrap_or("").to_string() } else { project };
-    let _item = summary::describe_prompt(&prompt, &project);
+    let item = summary::describe_prompt(&prompt, &project);
+    terminal::set_title(&item.title, &variable("KITTY_WINDOW_ID"), &variable("ACC_TERMINAL_DEVICE"));
     Ok(0)
 }
 
+/// Read an environment variable.
+/// Parameters: name - variable name.
+/// Returns: its trimmed value, or an empty string.
+fn variable(name: &str) -> String {
+    eprintln!("name={name}");
+    let result = env::var(name).unwrap_or_default().trim().to_string();
+    eprintln!("{result}");
+    result
+}
+
+/// Read an option written as "--name value" or "--name=value".
+/// Parameters: args - command arguments; name - option name.
+/// Returns: its value, or an empty string.
 fn flag(args: &[String], name: &str) -> String {
-    args.iter().position(|arg| arg == name).and_then(|index| args.get(index + 1)).cloned().unwrap_or_default()
+    eprintln!("args_len={} name={name}", args.len());
+    let result = args.iter().enumerate().find_map(|(index, arg)| match arg.strip_prefix(name)? {
+        "" => args.get(index + 1).cloned(),
+        rest => rest.strip_prefix('=').map(str::to_string),
+    });
+    eprintln!("present={}", result.is_some());
+    result.unwrap_or_default()
 }
 
 fn required(args: &[String], name: &str) -> Result<String, String> {
