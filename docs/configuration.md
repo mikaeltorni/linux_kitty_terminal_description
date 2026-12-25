@@ -2,23 +2,16 @@
 
 Reference for [Linux Kitty Terminal Description](../README.md).
 
-## Rust command and Python launcher
+## How the command is built
 
-The installer puts one of two programs at `~/.local/bin/kitty-terminal-description`. It builds the Rust command when `cargo` is on `PATH`; otherwise it copies the Python launcher and its modules.
+The installer compiles one Rust program and puts it at `~/.local/bin/kitty-terminal-description`.
 
-| Behavior | Rust command | Python launcher |
-| --- | --- | --- |
-| `describe`, `commit-message`, `generate-json` | Yes | Yes |
-| `title` and `claude-hook` rename the Kitty tab | No | Yes |
-| `completion-message` | Accepted, prints nothing | Prints the cached message |
-| `clean-label`, `env-*`, `hook-*` | Yes | No |
-| Summary cache | No | Yes, six hours |
-| Request timeout | Fixed at 8 seconds | Configurable |
-| `--help` | No; prints an error and exits 2 | Yes |
+- With `cargo` and a C compiler (`cc`) installed, it uses them.
+- Otherwise it downloads a pinned Rust toolchain into the checkout's `target/` folder, checks the downloader's SHA-256, builds the command and deletes the toolchain. This needs `curl` and an internet connection, but no `sudo` and no C compiler. It works on x86_64 and ARM64.
 
-To use the Python launcher, run the installer with a `PATH` that does not contain `cargo`. You can also run `python3 scripts/kitty_terminal_description.py` from the checkout.
+If the build fails, the installer stops with an error and keeps any command you already have.
 
-The Python launcher first asks Kitty to rename the tab and window. If that fails, it writes a standard title escape sequence to the terminal.
+`title` and `claude-hook` first ask Kitty to rename the tab and window. If that fails, they write a standard title escape sequence to the terminal.
 
 ## `kitty-terminal-description` subcommand reference
 
@@ -27,8 +20,8 @@ An unknown command, or no command, prints an error and exits with a non-zero cod
 | Subcommand | Arguments or input | Output |
 | --- | --- | --- |
 | `describe` | `--prompt TEXT` (required), `--project-path PATH`, `--json` | The title; with `--json`, `status`, `label`, `title`, `category` and `detail` |
-| `title` | `--prompt TEXT` (required), `--project-path PATH`, `--print-title` | The title, only with `--print-title` |
-| `completion-message` | `--project-name`, `--project-path` | Completion notice for the tab title |
+| `title` | `--prompt TEXT` (required), `--project-path PATH`, `--print-title` | Renames the tab; prints the title only with `--print-title` |
+| `completion-message` | `--project-name`, `--project-path` | `Project NAME done with LABEL` for a title made in the last two hours, otherwise nothing |
 | `commit-message` | `--project-path`; unified diff on stdin | One Conventional Commits subject; exits 2 with no subject on missing credentials, a provider error, an empty diff or invalid model output |
 | `generate-json` | One JSON object on stdin | JSON with `status`, `text` and `detail`; failures are reported in `status` |
 | `claude-hook` | Claude Code `UserPromptSubmit` JSON on stdin | None |
@@ -38,7 +31,7 @@ An unknown command, or no command, prints an error and exits with a non-zero cod
 | `hook-config` | `SETTINGS COMMAND` | Registers a `UserPromptSubmit` hook in a Claude Code `settings.json` |
 | `hook-remove` | `SETTINGS` | Removes that hook |
 
-The Python `title` command also accepts `--kitty-window-id` and `--terminal-device` to choose the target, plus `--codex-home`, `--kitty-listen-on` and `--kitty-pid`, which are accepted for older callers and ignored.
+The `title` command also accepts `--kitty-window-id` and `--terminal-device` to choose the target, plus `--codex-home`, `--kitty-listen-on` and `--kitty-pid`, which are accepted for older callers and ignored.
 
 ### Prompt categories
 
@@ -52,35 +45,34 @@ The Python `title` command also accepts `--kitty-window-id` and `--terminal-devi
 printf '%s' '{"system_prompt":"Return Markdown.","user_prompt":"Project context","max_tokens":65536}' | kitty-terminal-description generate-json
 ```
 
-`max_tokens` defaults to 65,536. The Python launcher also honors `model` and `temperature` in the request. The Rust command ignores both, uses the summary model below, and always uses temperature zero.
+`max_tokens` defaults to 65,536. The request can also set `model` and `temperature`; the defaults are the `generate-json` model below and zero.
+
+When a request fails, `status` is `no_key`, `rate_limited`, `out_of_credits`, `skipped` (empty input) or `error`.
 
 ### Commit subjects
 
-`commit-message` sends the diff to OpenRouter and validates the reply before printing it. The Rust command sends at most the first 120,000 characters.
+`commit-message` sends the diff to OpenRouter and validates the reply before printing it. It sends at most the first 120,000 characters.
 
 ## Environment variables
 
-Every variable is optional. "Both" means the Rust command and the Python launcher.
+Every variable is optional.
 
-| Variable | Default | Used by | What it does |
-| --- | --- | --- | --- |
-| `OPENROUTER_API_KEY` | unset | Both | OpenRouter key |
-| `KTD_OPENROUTER_ENV_FILE` | unset | Both | First key file to search |
-| `KTD_OPENROUTER_SUMMARY_MODEL` | `qwen/qwen4-35b-a3b`, falling back to `qwen/qwen3.7-flash` | Both | Title model. For `generate-json` in Rust the default is `google/gemini-2.5-flash-lite` |
-| `KTD_OPENROUTER_COMMIT_MODEL` | `google/gemini-2.5-flash-lite` | Both | Commit subject model. In Rust, an unset value uses `KTD_OPENROUTER_SUMMARY_MODEL` first |
-| `KTD_OPENROUTER_SUMMARY_TIMEOUT` | `8` seconds | Python | Request timeout; invalid or non-positive values use the default |
-| `KTD_OPENROUTER_GENERATE_TIMEOUT` | `600` seconds | Python | Timeout for `generate-json` |
-| `KTD_OPENROUTER_SUMMARY_CACHE_TTL` | `21600` seconds | Python | Cache lifetime; zero or less disables it |
-| `KTD_OPENROUTER_SUMMARY_CACHE_DIR` | `summary-cache` in the state directory | Python | Cache location |
-| `KTD_STATE_DIR` | `~/.local/state/linux-kitty-terminal-description` | Python | State directory |
-| `KTD_LOG_DIR` | `~/.local/.log` for the installed launcher; `.log` in the checkout when run from there | Python | Log directory |
-| `KTD_SOURCE_ENV` | `.env` in the checkout | Installer | File the installer copies the key from |
-| `XDG_CONFIG_HOME` | `~/.config` | Both | Base directory for the key file lookup |
-| `KITTY_WINDOW_ID` | set by Kitty | Python | Window to rename |
-| `ACC_PROJECT_PATH` | unset | Both | Project path supplied by Agent Command Center |
-| `ACC_TERMINAL_DEVICE` | unset | Python | Terminal device supplied by Agent Command Center |
-
-`KTD_RUST_BUILT` is internal to the installer.
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `OPENROUTER_API_KEY` | unset | OpenRouter key |
+| `KTD_OPENROUTER_ENV_FILE` | unset | First key file to search |
+| `KTD_OPENROUTER_SUMMARY_MODEL` | `qwen/qwen4-35b-a3b`, falling back to `qwen/qwen3.7-flash` | Title model. For `generate-json` the default is `google/gemini-2.5-flash-lite` |
+| `KTD_OPENROUTER_COMMIT_MODEL` | `google/gemini-2.5-flash-lite` | Commit subject model. An unset value uses `KTD_OPENROUTER_SUMMARY_MODEL` first |
+| `KTD_OPENROUTER_SUMMARY_TIMEOUT` | `8` seconds | Request timeout; invalid or non-positive values use the default |
+| `KTD_OPENROUTER_GENERATE_TIMEOUT` | `600` seconds | Timeout for `generate-json` |
+| `KTD_OPENROUTER_SUMMARY_CACHE_TTL` | `21600` seconds | Cache lifetime; zero or less disables it |
+| `KTD_OPENROUTER_SUMMARY_CACHE_DIR` | `summary-cache` in the state directory | Cache location |
+| `KTD_STATE_DIR` | `~/.local/state/linux-kitty-terminal-description` | State directory |
+| `KTD_SOURCE_ENV` | `.env` in the checkout | File the installer copies the key from |
+| `XDG_CONFIG_HOME` | `~/.config` | Base directory for the key file lookup |
+| `KITTY_WINDOW_ID` | set by Kitty | Window to rename |
+| `ACC_PROJECT_PATH` | unset | Project path supplied by Agent Command Center |
+| `ACC_TERMINAL_DEVICE` | unset | Terminal device supplied by Agent Command Center |
 
 ### Keep a setting
 
@@ -144,16 +136,13 @@ setting out of `kitty.conf` and the hook out of Claude Code:
 bash install.sh --uninstall env_file,kitty_remote_control,claude_hook,codex_hook
 ```
 
-Then delete the command and its files. The Python launcher keeps its files next to
-the command:
+Then delete the command and its saved labels:
 
 ```bash
-cd ~/.local/bin
-rm -f kitty-terminal-description title_prompt.txt logging_utils.py \
-  kitty_config.py kitty_labels.py kitty_titles.py kitty_cache.py kitty_openrouter.py
+rm -f ~/.local/bin/kitty-terminal-description
 rm -rf ~/.local/state/linux-kitty-terminal-description
 ```
 
-Check that no other program of yours uses a file with one of these names before
-deleting it. Restart Kitty and Claude Code to finish. Running the installer again,
+Versions with a Python launcher also left `~/.local/bin/logging_utils.py`. Delete it
+only if no other program of yours uses it. Restart Kitty and Claude Code to finish. Running the installer again,
 even for one component, puts the command back.

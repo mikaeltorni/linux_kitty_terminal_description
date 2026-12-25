@@ -24,32 +24,8 @@ DISPLAY_VAL="${DISPLAY:-:0}"
 # installer_helpers.sh, loaded via isc_load_helpers below before main() runs any
 # component. No vendored copy here.
 
-# Build the Rust CLI when cargo is available. A PATH that hides cargo keeps
-# the Python launcher so clean-home tests still install a working command.
-# The build stays outside run_as_target so HOME does not hide rustup.
-kitty_build_cli() {
-  command -v cargo >/dev/null 2>&1 || return 1
-  local cargo_bin cargo_home rustup_home
-  cargo_bin="$(command -v cargo)"
-  cargo_home="$(cd "$(dirname "$cargo_bin")/.." && pwd)"
-  rustup_home="$(dirname "$cargo_home")/.rustup"
-  env CARGO_HOME="${CARGO_HOME:-$cargo_home}" RUSTUP_HOME="${RUSTUP_HOME:-$rustup_home}" \
-    cargo build --manifest-path "$SCRIPT_DIR/Cargo.toml" --locked --release
-}
-
-kitty_setup_bin() {
-  local built="$SCRIPT_DIR/target/release/kitty-terminal-description"
-  if [ "${KTD_RUST_BUILT:-}" = 1 ] && [ -x "$built" ]; then
-    printf '%s\n' "$built"
-    return 0
-  fi
-  if command -v cargo >/dev/null 2>&1 && kitty_build_cli && [ -x "$built" ]; then
-    KTD_RUST_BUILT=1
-    printf '%s\n' "$built"
-    return 0
-  fi
-  return 1
-}
+# shellcheck source=scripts/build_cli.sh
+source "$SCRIPT_DIR/scripts/build_cli.sh"
 
 # install_env_file - copy only OPENROUTER_API_KEY from the source env into the
 # user's config dir (mode 0600), securely prompt for one when interactive, or
@@ -89,6 +65,7 @@ notice_existing_env_var() {
     fi
   fi
   if [ -n "$where" ]; then
+    [ "$var" = OPENROUTER_API_KEY ] && value="hidden"
     msg "Notice: ${var} already exists in ${where} (current value: ${value}) - the installer will overwrite/keep it"
   fi
   return 0
@@ -104,14 +81,10 @@ install_env_file() {
   # the key (or one of this repo's KTD_* knobs) already exists on the system.
   notice_existing_env_var OPENROUTER_API_KEY "$target_env"
   notice_existing_env_var KTD_SOURCE_ENV
-  notice_existing_env_var KTD_LOG_DIR
   notice_existing_env_var KTD_STATE_DIR
   if [ -f "$source_env" ] && grep -Eq '^[[:space:]]*(export[[:space:]]+)?OPENROUTER_API_KEY=' "$source_env"; then
-    if setup="$(kitty_setup_bin)"; then
-      run_as_target "$setup" env-copy-key "$source_env" "$target_env"
-    else
-      run_as_target python3 "$SCRIPT_DIR/scripts/openrouter_env.py" copy-key "$source_env" "$target_env"
-    fi
+    kitty_build_cli || return 1
+    run_as_target "$KTD_BUILT_CLI" env-copy-key "$source_env" "$target_env"
     msg "Installed OpenRouter key at $target_env"
   elif [ -f "$target_env" ] && grep -Eq '^[[:space:]]*(export[[:space:]]+)?OPENROUTER_API_KEY=.+$' "$target_env"; then
     msg "OpenRouter key is already configured at $target_env; leaving it unchanged"
@@ -121,11 +94,8 @@ install_env_file() {
     read -r -s -p "OpenRouter API key (leave blank to configure later): " openrouter_key
     printf '\n' >&2
     if [ -n "$openrouter_key" ]; then
-      if setup="$(kitty_setup_bin)"; then
-        printf '%s' "$openrouter_key" | run_as_target "$setup" env-set-key "$target_env"
-      else
-        printf '%s' "$openrouter_key" | run_as_target python3 "$SCRIPT_DIR/scripts/openrouter_env.py" set-key "$target_env"
-      fi
+      kitty_build_cli || return 1
+      printf '%s' "$openrouter_key" | run_as_target "$KTD_BUILT_CLI" env-set-key "$target_env"
       msg "Installed OpenRouter key at $target_env"
       unset openrouter_key
       return 0
@@ -164,7 +134,7 @@ EOF
 }
 
 # configure_claude_hook - wire the Claude UserPromptSubmit hook via
-# claude_hook_config.py when Claude Code is present; skip silently otherwise.
+# the built command when Claude Code is present; skip silently otherwise.
 configure_claude_hook() {
   local claude_dir="$TARGET_HOME/.claude"
   local settings_file="$claude_dir/settings.json"
@@ -176,11 +146,8 @@ configure_claude_hook() {
   fi
 
   run_as_target mkdir -p "$claude_dir"
-  if setup="$(kitty_setup_bin)"; then
-    run_as_target "$setup" hook-config "$settings_file" "$hook_command"
-  else
-    run_as_target python3 "$SCRIPT_DIR/scripts/claude_hook_config.py" "$settings_file" "$hook_command"
-  fi
+  kitty_build_cli || return 1
+  run_as_target "$KTD_BUILT_CLI" hook-config "$settings_file" "$hook_command" || return 1
   msg "Configured Claude UserPromptSubmit hook"
 }
 
@@ -213,19 +180,11 @@ install_cli() {
   fi
   local bin_dir="$TARGET_HOME/.local/bin"
   run_as_target mkdir -p "$bin_dir"
-  if kitty_build_cli; then
-    KTD_RUST_BUILT=1
-    run_as_target install -D -m 0755 "$SCRIPT_DIR/target/release/kitty-terminal-description" "$bin_dir/kitty-terminal-description"
-  else
-    run_as_target install -D -m 0644 "$SCRIPT_DIR/scripts/title_prompt.txt" "$bin_dir/title_prompt.txt"
-    run_as_target install -D -m 0755 "$SCRIPT_DIR/scripts/kitty_terminal_description.py" "$bin_dir/kitty-terminal-description"
-  fi
-  run_as_target install -D -m 0644 "$SCRIPT_DIR/scripts/logging_utils.py" "$bin_dir/logging_utils.py"
-  # The Python launcher is split into focused sibling modules (kitty_*.py);
-  # install them next to the entry so the installed command keeps importing them.
-  for module in kitty_config kitty_labels kitty_titles kitty_cache kitty_openrouter; do
-    run_as_target install -D -m 0644 "$SCRIPT_DIR/scripts/$module.py" "$bin_dir/$module.py"
-  done
+  kitty_build_cli || return 1
+  run_as_target install -D -m 0755 "$KTD_BUILT_CLI" "$bin_dir/kitty-terminal-description" || return 1
+  # Remove the modules of the former Python launcher. Its logging_utils.py stays:
+  # other projects may have installed a file with that common name.
+  run_as_target rm -f "$bin_dir/title_prompt.txt" "$bin_dir"/kitty_{config,labels,titles,cache,openrouter}.py
   __core_cli_installed=1
   msg "Installed kitty-terminal-description CLI at $bin_dir/kitty-terminal-description"
 }
@@ -284,64 +243,18 @@ uninstall_kitty_remote_control() {
   local f="$TARGET_HOME/.config/kitty/kitty.conf"
   [ -f "$f" ] || return 0
   msg "Disabling Kitty remote control in $f"
-  run_as_target python3 - "$f" <<'PY'
-import sys, io
-path = sys.argv[1]
-with io.open(path, encoding="utf-8") as fh:
-    lines = fh.readlines()
-out, skip_next_blank = [], False
-marker = "linux_kitty_terminal_description to keep prompt titles"
-kept = []
-for ln in lines:
-    if "allow_remote_control" in ln and "yes" in ln:
-        continue
-    if marker in ln:
-        continue
-    kept.append(ln)
-# collapse the trailing blank line left by the removed block
-while len(kept) >= 2 and kept[-1].strip() == "" and kept[-2].strip() == "":
-    kept.pop()
-with io.open(path, "w", encoding="utf-8") as fh:
-    fh.writelines(kept)
-PY
+  run_as_target sed --follow-symlinks -z -i \
+    -e 's/\n\{0,2\}# Required for linux_kitty_terminal_description to keep prompt titles[^\n]*//g' \
+    -e 's/\(^\|\n\)[[:blank:]]*allow_remote_control[[:blank:]]\+yes[^\n]*//g' "$f"
 }
 
 # uninstall_claude_hook - remove our UserPromptSubmit hook from Claude settings.
 uninstall_claude_hook() {
   local f="$TARGET_HOME/.claude/settings.json"
-  [ -f "$f" ] || return 0
+  detect_claude_hook || return 0
   msg "Removing Claude UserPromptSubmit kitty-title hook from $f"
-  if setup="$(kitty_setup_bin)"; then
-    run_as_target "$setup" hook-remove "$f"
-  else
-    run_as_target python3 - "$f" <<'PY'
-import json, sys
-path = sys.argv[1]
-try:
-    with open(path) as fh:
-        data = json.load(fh)
-except Exception:
-    sys.exit(0)
-hooks = data.get("hooks", {})
-ups = hooks.get("UserPromptSubmit")
-def keep(entry):
-    s = json.dumps(entry)
-    return "kitty-terminal-description claude-hook" not in s
-if isinstance(ups, list):
-    ups = [e for e in ups if keep(e)]
-    if ups:
-        hooks["UserPromptSubmit"] = ups
-    else:
-        hooks.pop("UserPromptSubmit", None)
-    if hooks:
-        data["hooks"] = hooks
-    else:
-        data.pop("hooks", None)
-    with open(path, "w") as fh:
-        json.dump(data, fh, indent=2)
-        fh.write("\n")
-PY
-  fi
+  kitty_build_cli || return 1
+  run_as_target "$KTD_BUILT_CLI" hook-remove "$f"
 }
 
 # Component selection runtime and this repository's component manifest.

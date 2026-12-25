@@ -82,3 +82,31 @@ fn completion_message_uses_the_latest_label() {
     assert_eq!(stdout(&sandbox.run(&derived, "", &envs)), "");
     eprintln!("None");
 }
+
+/// Titles drop launch markers, and model reasoning never becomes a label.
+/// Parameters: none.
+/// Returns: None.
+#[test]
+fn text_is_cleaned_for_display() {
+    eprintln!("parameters=none");
+    let sandbox = Sandbox::new("clean");
+    for (prompt, title) in [
+        ("/goal fix console title", "fix console title · Demo"),
+        ("RAW:/goal fix console title", "fix console title · Demo"),
+        ("RAW:plain prompt", "plain prompt · Demo"),
+        ("/goalie rename", "/goalie rename · Demo"),
+    ] {
+        let output = sandbox.run(&["describe", "--prompt", prompt, "--project-path", "/repo/demo"], "", &[("OPENROUTER_API_KEY", "")]);
+        assert_eq!(stdout(&output), format!("{title}\n"));
+    }
+    for (text, label) in [
+        ("\"Persistent dark mode toggle.\"", "Persistent dark mode toggle"),
+        ("Fix queue race condition\nextra line", "Fix queue race condition"),
+        ("<think>let me consider</think>HTTP client retry", "HTTP client retry"),
+        ("</think>Persistent dark mode toggle", "Persistent dark mode toggle"),
+        ("<think>only reasoning, no answer", ""),
+    ] {
+        assert_eq!(stdout(&sandbox.run(&["clean-label", text], "", &[])), format!("{label}\n"));
+    }
+    eprintln!("None");
+}
