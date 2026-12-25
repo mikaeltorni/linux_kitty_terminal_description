@@ -1,9 +1,10 @@
 //! Prompt summaries. A missing key keeps the raw title and does not call the network.
 
+use crate::cache;
 use crate::label::clean_label;
-use crate::openrouter::{api_key, request_chat, Generated};
+use crate::openrouter::{request_chat, Generated};
 use crate::settings;
-use crate::title::{clean_title_prompt, prompt_title};
+use crate::title::{clean_title_prompt, human_project_name, prompt_title};
 use std::env;
 
 const DEFAULT_SUMMARY_MODEL: &str = "google/gemini-2.5-flash-lite";
@@ -46,11 +47,6 @@ pub fn describe_prompt(prompt: &str, project_path: &str) -> Described {
         eprintln!("status={} label={:?}", result.status, result.label);
         return result;
     }
-    if api_key().is_empty() {
-        let result = Described { category: String::new(), status: "no_key".into(), label: String::new(), title: fallback, detail: "no OPENROUTER_API_KEY".into() };
-        eprintln!("status={} label={:?}", result.status, result.label);
-        return result;
-    }
     let generated = request_summary(&task);
     if generated.status == "ok" {
         let (category, label) = parse_task(&generated.label);
@@ -59,6 +55,7 @@ pub fn describe_prompt(prompt: &str, project_path: &str) -> Described {
             eprintln!("status={} label={:?}", result.status, result.label);
             return result;
         }
+        cache::write_feature(project_path, &label);
         let result = Described { category, status: "ok".into(), title: prompt_title(&label, project_path), label, detail: generated.detail };
         eprintln!("status={} label={:?}", result.status, result.label);
         return result;
@@ -156,29 +153,47 @@ fn format_summary_input(prompt: &str) -> String {
 
 /// Request a title using the default model and its backup, or the configured model.
 /// Parameters: prompt - normalized task text.
-/// Returns: the generated label or provider failure.
+/// Returns: the cached or generated answer, or the provider failure.
 fn request_summary(prompt: &str) -> Generated {
     eprintln!("prompt_len={}", prompt.len());
     let model = env::var("KTD_OPENROUTER_SUMMARY_MODEL").unwrap_or_default();
     let model = model.trim();
-    let models = if model.is_empty() {
-        vec![TITLE_MODEL, TITLE_FALLBACK_MODEL]
-    } else {
-        vec![model]
-    };
-    let user_input = format_summary_input(prompt);
-    let result = request_chat(
-        include_str!("../scripts/title_prompt.txt").trim(),
-        &user_input,
-        &models,
-        40,
-        0.0,
-        settings::request_timeout(),
-    );
+    let models = if model.is_empty() { vec![TITLE_MODEL, TITLE_FALLBACK_MODEL] } else { vec![model] };
+    if let Some(label) = cache::read_summary(models[0], prompt) {
+        let result = Generated { status: "ok".into(), label, detail: "cache".into() };
+        eprintln!("{result:?}");
+        return result;
+    }
+    let system_prompt = include_str!("title_prompt.txt").trim();
+    let result = request_chat(system_prompt, &format_summary_input(prompt), &models, 40, 0.0, settings::request_timeout());
+    // An answer without a usable label is requested again next time.
+    if result.status == "ok" && !parse_task(&result.label).1.is_empty() {
+        cache::write_summary(models[0], prompt, &result.label);
+    }
     eprintln!("{result:?}");
     result
 }
 
+/// Announce the latest labelled work of a project.
+/// Parameters: project_name - display name, or empty to derive it; project_path - project used as the label key.
+/// Returns: the message, or None when no recent label is stored.
+pub fn completion_message(project_name: &str, project_path: &str) -> Option<String> {
+    eprintln!("project_name={project_name} project_path={project_path}");
+    let result = cache::read_feature(project_path).map(|label| {
+        let name = match (project_name.trim(), project_path.trim()) {
+            ("", "") => "this project".to_string(),
+            ("", path) => human_project_name(path),
+            (name, _) => name.to_string(),
+        };
+        format!("Project {name} done with {label}")
+    });
+    eprintln!("{result:?}");
+    result
+}
+
+/// Validate a generated commit subject.
+/// Parameters: text - model answer.
+/// Returns: the first line when it is a conventional subject, otherwise an empty string.
 fn clean_commit_subject(text: &str) -> String {
     let cleaned = text.replace('\r', "");
     let first = cleaned.lines().next().unwrap_or("").trim().trim_matches('"').trim_matches('\'').trim_matches('`');

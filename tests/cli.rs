@@ -15,6 +15,7 @@ fn isolated(command: &mut Command) {
     command.env("XDG_CONFIG_HOME", &home);
     command.env("KTD_OPENROUTER_ENV_FILE", home.join("missing.env"));
     command.env("KTD_STATE_DIR", &home);
+    command.env("KTD_OPENROUTER_SUMMARY_CACHE_TTL", "0");
     command.env_remove("OPENROUTER_API_KEY");
     command.env_remove("ACC_PROJECT_PATH");
 }

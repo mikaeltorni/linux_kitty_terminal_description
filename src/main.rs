@@ -1,3 +1,4 @@
+mod cache;
 mod envfile;
 mod hookcfg;
 mod label;
@@ -32,8 +33,9 @@ fn dispatch(args: &[String]) -> Result<u8, String> {
         "describe" => describe(args),
         "title" => title_command(args),
         "completion-message" => {
-            let _name = flag(args, "--project-name");
-            let _path = flag(args, "--project-path");
+            if let Some(message) = summary::completion_message(&flag(args, "--project-name"), &flag(args, "--project-path")) {
+                println!("{message}");
+            }
             Ok(0)
         }
         "commit-message" => commit_message(args),

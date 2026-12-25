@@ -2,6 +2,7 @@
 
 use std::env;
 use std::path::PathBuf;
+use std::time::Duration;
 
 /// Resolve the limit for title and commit requests.
 /// Parameters: none.
@@ -53,5 +54,46 @@ pub fn expand_home(path: &str) -> PathBuf {
         _ => PathBuf::from(path),
     };
     eprintln!("{}", result.display());
+    result
+}
+
+/// Resolve how long model answers stay cached.
+/// Parameters: none.
+/// Returns: the lifetime from KTD_OPENROUTER_SUMMARY_CACHE_TTL or six hours, and None when caching is disabled.
+pub fn summary_cache_ttl() -> Option<Duration> {
+    eprintln!("parameters=none");
+    let seconds = number("KTD_OPENROUTER_SUMMARY_CACHE_TTL").unwrap_or(6.0 * 60.0 * 60.0);
+    let result = Duration::try_from_secs_f64(seconds).ok().filter(|ttl| !ttl.is_zero());
+    eprintln!("{result:?}");
+    result
+}
+
+/// Resolve the directory holding saved labels.
+/// Parameters: none.
+/// Returns: KTD_STATE_DIR or the default state directory.
+pub fn state_dir() -> PathBuf {
+    eprintln!("parameters=none");
+    let result = directory("KTD_STATE_DIR").unwrap_or_else(|| expand_home("~/.local/state/linux-kitty-terminal-description"));
+    eprintln!("{}", result.display());
+    result
+}
+
+/// Resolve the directory holding cached model answers.
+/// Parameters: none.
+/// Returns: KTD_OPENROUTER_SUMMARY_CACHE_DIR or a folder in the state directory.
+pub fn summary_cache_dir() -> PathBuf {
+    eprintln!("parameters=none");
+    let result = directory("KTD_OPENROUTER_SUMMARY_CACHE_DIR").unwrap_or_else(|| state_dir().join("summary-cache"));
+    eprintln!("{}", result.display());
+    result
+}
+
+/// Read a directory from the environment.
+/// Parameters: name - variable name.
+/// Returns: the expanded path, or None when unset or blank.
+fn directory(name: &str) -> Option<PathBuf> {
+    eprintln!("name={name}");
+    let result = env::var(name).ok().filter(|value| !value.trim().is_empty()).map(|value| expand_home(value.trim()));
+    eprintln!("{result:?}");
     result
 }
