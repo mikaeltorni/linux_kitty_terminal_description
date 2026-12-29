@@ -2,6 +2,8 @@
 
 This repository is part of [Mt_stack](https://github.com/mikaeltorni/mt_stack), a collection of independent Linux setup projects.
 
+`claude_hook` needs `claude_code` from [Linux CLI Setup](https://github.com/mikaeltorni/linux_codex_claude_code_setup). `kitty_remote_control` needs `terminal` from [Linux Installations Setup](https://github.com/mikaeltorni/linux_installations_setup). MT Stack reuses detected prerequisites and installs and verifies missing ones before applying your selection.
+
 Linux Kitty Terminal Description is a Kitty tab title generator that summarizes Codex and Claude Code prompts and includes project and Git context.
 
 It turns a long prompt into a short label such as `Fix flaky test · My project`. It is for people who run several coding agents in [Kitty](https://sw.kovidgoyal.net/kitty/) tabs and want to see which tab is doing what. Without an OpenRouter key it uses the prompt itself as the label.
