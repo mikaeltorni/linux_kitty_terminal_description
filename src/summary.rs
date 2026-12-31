@@ -159,16 +159,16 @@ fn request_summary(prompt: &str) -> Generated {
     let model = env::var("KTD_OPENROUTER_SUMMARY_MODEL").unwrap_or_default();
     let model = model.trim();
     let models = if model.is_empty() { vec![TITLE_MODEL, TITLE_FALLBACK_MODEL] } else { vec![model] };
-    if let Some(label) = cache::read_summary(models[0], prompt) {
+    let system_prompt = include_str!("title_prompt.txt").trim();
+    if let Some(label) = cache::read_summary(models[0], system_prompt, prompt) {
         let result = Generated { status: "ok".into(), label, detail: "cache".into() };
         eprintln!("{result:?}");
         return result;
     }
-    let system_prompt = include_str!("title_prompt.txt").trim();
     let result = request_chat(system_prompt, &format_summary_input(prompt), &models, 40, 0.0, settings::request_timeout());
     // An answer without a usable label is requested again next time.
     if result.status == "ok" && !parse_task(&result.label).1.is_empty() {
-        cache::write_summary(models[0], prompt, &result.label);
+        cache::write_summary(models[0], system_prompt, prompt, &result.label);
     }
     eprintln!("{result:?}");
     result

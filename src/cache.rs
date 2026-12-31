@@ -10,22 +10,22 @@ use std::time::Duration;
 const FEATURE_LABEL_TTL: Duration = Duration::from_secs(2 * 60 * 60);
 
 /// Read the cached model answer for a prompt.
-/// Parameters: model - model ID; prompt - normalized prompt.
+/// Parameters: model - model ID; system_prompt - classifier system prompt; prompt - normalized prompt.
 /// Returns: the answer, or None when missing, expired or disabled.
-pub fn read_summary(model: &str, prompt: &str) -> Option<String> {
-    eprintln!("model={model} prompt_len={}", prompt.len());
-    let result = settings::summary_cache_ttl().and_then(|ttl| read_fresh(&summary_path(model, prompt), ttl));
+pub fn read_summary(model: &str, system_prompt: &str, prompt: &str) -> Option<String> {
+    eprintln!("model={model} system_prompt_len={} prompt_len={}", system_prompt.len(), prompt.len());
+    let result = settings::summary_cache_ttl().and_then(|ttl| read_fresh(&summary_path(model, system_prompt, prompt), ttl));
     eprintln!("hit={}", result.is_some());
     result
 }
 
 /// Cache the model answer for a prompt.
-/// Parameters: model - model ID; prompt - normalized prompt; answer - text to keep.
+/// Parameters: model - model ID; system_prompt - classifier system prompt; prompt - normalized prompt; answer - text to keep.
 /// Returns: None.
-pub fn write_summary(model: &str, prompt: &str, answer: &str) {
-    eprintln!("model={model} prompt_len={} answer_len={}", prompt.len(), answer.len());
+pub fn write_summary(model: &str, system_prompt: &str, prompt: &str, answer: &str) {
+    eprintln!("model={model} system_prompt_len={} prompt_len={} answer_len={}", system_prompt.len(), prompt.len(), answer.len());
     if settings::summary_cache_ttl().is_some() {
-        store(&summary_path(model, prompt), answer);
+        store(&summary_path(model, system_prompt, prompt), answer);
     }
     eprintln!("None");
 }
@@ -50,11 +50,11 @@ pub fn write_feature(project_path: &str, label: &str) {
 }
 
 /// Locate the cached answer for a prompt.
-/// Parameters: model - model ID; prompt - normalized prompt.
+/// Parameters: model - model ID; system_prompt - classifier system prompt; prompt - normalized prompt.
 /// Returns: the cache file path.
-fn summary_path(model: &str, prompt: &str) -> PathBuf {
-    eprintln!("model={model} prompt_len={}", prompt.len());
-    let result = settings::summary_cache_dir().join(file_name(&format!("{model}\n{prompt}")));
+fn summary_path(model: &str, system_prompt: &str, prompt: &str) -> PathBuf {
+    eprintln!("model={model} system_prompt_len={} prompt_len={}", system_prompt.len(), prompt.len());
+    let result = settings::summary_cache_dir().join(file_name(&format!("{model}\n{system_prompt}\n{prompt}")));
     eprintln!("{}", result.display());
     result
 }
@@ -109,4 +109,21 @@ fn store(path: &Path, text: &str) {
         eprintln!("could not store {}: {err}", path.display());
     }
     eprintln!("None");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::summary_path;
+
+    /// Changing the classifier prompt must invalidate cached answers.
+    /// Parameters: none.
+    /// Returns: None.
+    #[test]
+    fn summary_path_changes_when_system_prompt_changes() {
+        eprintln!("parameters=none");
+        let first = summary_path("model-a", "prompt-v1", "convert python to rust");
+        let second = summary_path("model-a", "prompt-v2", "convert python to rust");
+        assert_ne!(first, second);
+        eprintln!("None");
+    }
 }

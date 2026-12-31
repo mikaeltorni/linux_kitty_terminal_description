@@ -41,6 +41,10 @@ cases = [
      "feature", "dark", (("query|Dark mode toggle", False),)),
     ("Where is the OpenRouter API key loaded from?",
      "query", "key", (("config|OpenRouter API key", False),)),
+    ("/goal lets use the conversion skill to continue working on the python to rust total conversion. According to our earlier agents, there was about 150k lines left to be converted from the python to rust. There should be fast progress alongside the stack and if you notice you get stuck or are slow with the subagents feel free to update the prompt itself too in the programming prompts repo.",
+     "refactor", "rust", (("feature|Python to Rust conversion", False), ("prompt|Python to Rust conversion", False))),
+    ("Port the remaining Bash installer helpers to Rust without changing CLI behavior",
+     "refactor", "rust", (("feature|Port Bash helpers to Rust", False), ("other|Port Bash helpers to Rust", False))),
 ]
 root = Path(__file__).resolve().parents[1]
 out = Path(tempfile.mkdtemp(prefix="title-eval-"))
