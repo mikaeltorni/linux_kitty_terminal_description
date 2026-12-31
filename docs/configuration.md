@@ -35,7 +35,7 @@ The `title` command also accepts `--kitty-window-id` and `--terminal-device` to 
 
 ### Prompt categories
 
-`describe --json` returns one of `prompt`, `bugfix`, `feature`, `docs`, `config`, `query`, `refactor`, `test` or `other`. The `prompt` category covers writing, refining or evaluating AI instructions. An unknown category is returned as empty. When a request fails, the category is empty too, and the raw prompt becomes the title.
+`describe --json` returns one of `prompt`, `bugfix`, `feature`, `docs`, `config`, `query`, `refactor`, `test` or `other`. The `refactor` category includes restructuring, porting, migrating, or converting existing code between languages without adding new features; the `prompt` category covers tasks whose sole goal is writing, refining or evaluating AI instructions. An unknown category is returned as empty. When a request fails, the category is empty too, and the raw prompt becomes the title.
 
 ### Generate JSON from a model
 
